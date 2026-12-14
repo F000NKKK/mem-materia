@@ -1,4 +1,24 @@
-# Mem Materia
+<div align="center">
+
+<a id="top"></a>
+
+# 🧱 Mem Materia
+
+### Ownership-first memory primitives for Rust
+
+[![CI](https://github.com/F000NKKK/mem-materia/actions/workflows/ci.yml/badge.svg)](https://github.com/F000NKKK/mem-materia/actions/workflows/ci.yml)
+[![License: MPL 2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/Rust-2024-orange.svg)](Cargo.toml)
+
+🇺🇸 **English** | 🇷🇺 [Русский](README.ru.md)
+
+[Architecture](ARCHITECTURE.md) • [Source](crates/) • [Development](#-development)
+
+</div>
+
+---
+
+## 📖 Overview
 
 Ownership-oriented memory primitives for Rust. Independent of operating systems,
 networking protocols and async runtimes.
@@ -27,4 +47,22 @@ assert_eq!(first.chunks().next(), Some(b"first".as_slice()));
 assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
 ```
 
+## 🧩 Architecture
+
+```text
+Facade (mem-materia)
+  ├─ Core: ranges, ownership, chains and cursors
+  └─ Platform: storage contracts
+       └─ Native heap backend
+```
+
 See [ARCHITECTURE.md](ARCHITECTURE.md) for invariants and performance gates.
+
+## 🛠️ Development
+
+```sh
+cargo check --workspace
+cargo test --workspace
+```
+
+See the architecture and repository CI for the supported feature matrix.
