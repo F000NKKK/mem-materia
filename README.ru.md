@@ -1,4 +1,24 @@
-# Mem Materia
+<div align="center">
+
+<a id="top"></a>
+
+# 🧱 Mem Materia
+
+### Примитивы памяти Rust с явным владением
+
+[![CI](https://github.com/F000NKKK/mem-materia/actions/workflows/ci.yml/badge.svg)](https://github.com/F000NKKK/mem-materia/actions/workflows/ci.yml)
+[![License: MPL 2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/Rust-2024-orange.svg)](Cargo.toml)
+
+🇺🇸 [English](README.md) | 🇷🇺 **Русский**
+
+[Архитектура](ARCHITECTURE.md) • [Исходники](crates/) • [Разработка](#-разработка)
+
+</div>
+
+---
+
+## 📖 Обзор
 
 Библиотека управления владением памятью для Rust, независимая от сетевого
 стека и асинхронного исполнения. Перенос владельца и выделение диапазонов
@@ -7,3 +27,36 @@
 
 На первом этапе реализованы переносимые диапазоны, составные буферы,
 курсор и выровненное хранилище на глобальном аллокаторе.
+
+
+| Крейт | Назначение |
+|---|---|
+| `mem-materia-core` | Диапазоны, владение, цепочки буферов и курсоры |
+| `mem-materia-platform` | Контракт выровненного инициализированного хранилища |
+| `mem-materia-backend-native` | Выровненная память глобального аллокатора Rust |
+| `mem-materia` | Фасад, нативная куча подключается явно |
+
+## 🎓 Пример
+
+```rust
+use mem_materia::{BufferChain, Segment};
+
+let mut input = BufferChain::new(1024, 8);
+input.push(Segment::new(b"firstsecond".to_vec())).unwrap();
+let first = input.take_prefix(5).unwrap();
+assert_eq!(first.chunks().next(), Some(b"first".as_slice()));
+assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
+```
+
+## 🧩 Архитектура
+
+Переносимое ядро использует `no_std + alloc`. Первый сегмент хранится внутри цепочки, дополнительные метаданные выделяются только для нескольких сегментов. При разделении внутри одного блока создаётся разделяемый владелец, без копирования содержимого. Пулы, отображения страниц ОС и интеграция I/O ещё предстоят. Нативный backend пока использует глобальный аллокатор, а не системное отображение памяти.
+
+## 🛠️ Разработка
+
+```sh
+cargo check --workspace
+cargo test --workspace
+```
+
+Матрица поддерживаемых фич описана в архитектуре и CI репозитория.
