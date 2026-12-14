@@ -1,0 +1,39 @@
+# Architecture
+
+## Dependency direction
+
+- Core: no_std + alloc, safe Rust, no runtime or platform dependency.
+- Platform: no_std contracts for initialized byte storage with explicit layout.
+- Backends: implement platform contracts; unsafe code stays at the allocation boundary.
+- Facade: re-export the same types, never duplicate them.
+
+## Ownership and performance invariants
+
+1. Moving a contiguous buffer transfers its original owner. Range changes are
+   metadata only. No implicit copying, allocation or atomic reference counting.
+2. A segment is exclusive by default. Splitting a segment internally creates
+   shared ownership of the original storage; whole-segment moves do not.
+3. An empty chain and a single-segment chain allocate no descriptor collection.
+   Additional segments use a deque. Limits bound both visible bytes and segment
+   count, not the physical size of retained backing allocations.
+4. A cursor borrows contiguous chunks and walks logical message boundaries.
+   It never flattens the sequence. Small scalar reads are value copies.
+5. The native heap backend guarantees requested alignment and initialized bytes.
+   Future receive-specific uninitialized storage must expose only committed bytes.
+6. Pool credits and storage leases must survive all shared views and pending
+   I/O. A pool belongs to the allocation layer; no protocol-specific pool is
+   needed for unchanged data. External lease types can be used as buffer owners.
+
+## Integration roadmap
+
+Implement reusable aligned pools with bounded capacity and reclamation,
+including tests for cross-thread release. Add OS mapping backends only when
+real platform capabilities are implemented. Introduce bounded receive and
+scatter/gather contracts in Async Lattice, then connect Transport, Tunnel,
+Link, IP, TLS, QUIC, HTTP and DNS. Keep protocol and runtime dependencies out
+of Materia.
+
+Performance gates: measure allocations, bytes copied, latency, throughput
+and memory retained by shared views. Verify pointer identity and exactly-once
+release. Avoid claiming zero-copy across encryption or kernel boundaries
+without measurements and provider guarantees.

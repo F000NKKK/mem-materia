@@ -1,0 +1,244 @@
+use alloc::collections::VecDeque;
+use crate::{RangeError, Segment};
+
+/// Bounded logical byte sequence with an inline first segment.
+///
+/// No descriptor allocation for zero or one segment. Additional segments
+/// use a deque. Whole segments move; only interior splits share storage.
+#[derive(Debug)]
+pub struct BufferChain<B> {
+    head: Option<Segment<B>>,
+    tail: VecDeque<Segment<B>>,
+    len: usize,
+    max_bytes: usize,
+    max_segments: usize,
+}
+
+impl<B: AsRef<[u8]>> BufferChain<B> {
+    /// Creates an empty sequence with visible byte and segment limits.
+    pub const fn new(max_bytes: usize, max_segments: usize) -> Self {
+        Self {
+            head: None,
+            tail: VecDeque::new(),
+            len: 0,
+            max_bytes,
+            max_segments,
+        }
+    }
+
+    /// Logical byte length.
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Whether the sequence contains no bytes.
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Number of nonempty segments.
+    pub fn segment_count(&self) -> usize {
+        usize::from(self.head.is_some()) + self.tail.len()
+    }
+
+    /// Adds a segment, returning ownership unchanged on limit failure.
+    /// Empty segments are released immediately.
+    pub fn push(&mut self, segment: Segment<B>) -> Result<(), Segment<B>> {
+        let len = segment.len();
+        if len == 0 {
+            return Ok(());
+        }
+        if len > self.max_bytes - self.len || self.segment_count() >= self.max_segments {
+            return Err(segment);
+        }
+        if self.head.is_none() {
+            self.head = Some(segment);
+        } else {
+            self.tail.push_back(segment);
+        }
+        self.len += len;
+        Ok(())
+    }
+
+    /// Removes a complete leading segment, moving its owner.
+    pub fn pop(&mut self) -> Option<Segment<B>> {
+        let segment = self.head.take()?;
+        self.head = self.tail.pop_front();
+        self.len -= segment.len();
+        Some(segment)
+    }
+
+    /// Borrows nonempty contiguous byte ranges in logical order.
+    pub fn chunks(&self) -> impl Iterator<Item = &[u8]> + '_ {
+        self.head.iter().chain(self.tail.iter()).map(AsRef::as_ref)
+    }
+
+    /// Detaches precisely the requested prefix as an independently owned
+    /// sequence. The suffix stays available for the next message.
+    /// A range failure leaves the input unchanged.
+    pub fn take_prefix(&mut self, count: usize) -> Result<Self, RangeError> {
+        if count > self.len {
+            return Err(RangeError);
+        }
+        if count == self.len {
+            return Ok(core::mem::replace(
+                self,
+                Self::new(self.max_bytes, self.max_segments),
+            ));
+        }
+        let mut prefix = Self::new(self.max_bytes, self.max_segments);
+        let mut remaining = count;
+        while remaining != 0 {
+            let len = self.head.as_ref().expect("nonempty chain").len();
+            if len <= remaining {
+                let segment = self.pop().expect("nonempty chain");
+                prefix.push(segment).ok().expect("validated prefix limits");
+                remaining -= len;
+            } else {
+                let segment = self.head.take().expect("nonempty chain");
+                let (part, suffix) = segment.split_interior(remaining);
+                self.head = Some(suffix);
+                self.len -= remaining;
+                prefix.push(part).ok().expect("validated prefix limits");
+                remaining = 0;
+            }
+        }
+        Ok(prefix)
+    }
+
+    fn segment(&self, index: usize) -> Option<&Segment<B>> {
+        if index == 0 {
+            self.head.as_ref()
+        } else {
+            self.tail.get(index - 1)
+        }
+    }
+
+    /// Creates a forward-only borrowed cursor.
+    pub fn cursor(&self) -> Cursor<'_, B> {
+        Cursor {
+            chain: self,
+            segment: 0,
+            offset: 0,
+            remaining: self.len,
+        }
+    }
+}
+
+/// Borrowed parser cursor over discontiguous memory.
+pub struct Cursor<'a, B> {
+    chain: &'a BufferChain<B>,
+    segment: usize,
+    offset: usize,
+    remaining: usize,
+}
+
+impl<'a, B: AsRef<[u8]>> Cursor<'a, B> {
+    /// Number of bytes remaining.
+    pub fn remaining(&self) -> usize {
+        self.remaining
+    }
+
+    /// Next contiguous byte range, empty at end of input.
+    pub fn chunk(&self) -> &'a [u8] {
+        self.chain
+            .segment(self.segment)
+            .map_or(&[], |segment| &segment.as_ref()[self.offset..])
+    }
+
+    /// Advances across segments, preserving position on invalid input.
+    pub fn advance(&mut self, count: usize) -> Result<(), RangeError> {
+        if count > self.remaining {
+            return Err(RangeError);
+        }
+        let mut left = count;
+        self.remaining -= count;
+        while left != 0 {
+            let available = self.chunk().len();
+            if left < available {
+                self.offset += left;
+                break;
+            }
+            left -= available;
+            self.segment += 1;
+            self.offset = 0;
+        }
+        Ok(())
+    }
+
+    /// Reads one scalar byte.
+    pub fn read_u8(&mut self) -> Option<u8> {
+        let byte = *self.chunk().first()?;
+        self.advance(1).ok()?;
+        Some(byte)
+    }
+
+    /// Reads a big-endian scalar across segment boundaries.
+    /// Insufficient input leaves the position unchanged.
+    pub fn read_u16_be(&mut self) -> Option<u16> {
+        if self.remaining < 2 {
+            return None;
+        }
+        Some(u16::from_be_bytes([self.read_u8()?, self.read_u8()?]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec;
+
+    #[test]
+    fn split_preserves_whole_owners_and_shared_boundary() {
+        let a = vec![1, 2, 3];
+        let b = vec![4, 5, 6, 7];
+        let a_ptr = a.as_ptr();
+        let b_ptr = b.as_ptr();
+        let mut chain = BufferChain::new(8, 2);
+        chain.push(Segment::new(a)).unwrap();
+        chain.push(Segment::new(b)).unwrap();
+        assert!(chain.take_prefix(8).is_err());
+        assert_eq!(chain.len(), 7);
+
+        let mut message = chain.take_prefix(5).unwrap();
+        let whole = message.pop().unwrap();
+        assert!(matches!(whole, Segment::Owned(_)));
+        assert_eq!(whole.as_ref().as_ptr(), a_ptr);
+        let partial = message.pop().unwrap();
+        assert!(matches!(partial, Segment::Shared(_)));
+        assert_eq!(partial.as_ref().as_ptr(), b_ptr);
+        assert_eq!(partial.as_ref(), &[4, 5]);
+        assert_eq!(chain.chunks().next().unwrap(), &[6, 7]);
+        assert_eq!(
+            chain.chunks().next().unwrap().as_ptr(),
+            b_ptr.wrapping_add(2)
+        );
+    }
+
+    #[test]
+    fn single_segment_and_full_transfer_do_not_allocate_descriptors() {
+        let mut chain = BufferChain::new(8, 2);
+        chain.push(Segment::new(vec![1, 2])).unwrap();
+        assert_eq!(chain.tail.capacity(), 0);
+        let mut all = chain.take_prefix(2).unwrap();
+        assert_eq!(all.tail.capacity(), 0);
+        assert!(matches!(all.pop(), Some(Segment::Owned(_))));
+        assert!(chain.is_empty());
+    }
+
+    #[test]
+    fn cursor_crosses_boundaries_and_limits_preserve_ownership() {
+        let mut chain = BufferChain::new(4, 2);
+        chain.push(Segment::new(vec![0x12])).unwrap();
+        chain.push(Segment::new(vec![0x34, 0x56])).unwrap();
+        let rejected = chain.push(Segment::new(vec![0x78])).unwrap_err();
+        assert_eq!(rejected.as_ref(), &[0x78]);
+        let mut cursor = chain.cursor();
+        assert_eq!(cursor.read_u16_be(), Some(0x1234));
+        assert!(cursor.advance(2).is_err());
+        assert_eq!(cursor.read_u16_be(), None);
+        assert_eq!(cursor.remaining(), 1);
+        assert_eq!(cursor.read_u8(), Some(0x56));
+        assert!(cursor.chunk().is_empty());
+    }
+}

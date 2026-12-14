@@ -1,5 +1,30 @@
 # Mem Materia
 
-Runtime-independent memory ownership and storage primitives for Rust.
+Ownership-oriented memory primitives for Rust. Independent of operating systems,
+networking protocols and async runtimes.
 
-One workspace, portable core, explicit platform contracts and optional native backends. No networking or executor dependencies.
+The portable core uses `no_std + alloc`. Contiguous buffers move their owner
+without copying bytes. Segment chains keep one segment inline; a partial
+boundary split promotes only the affected segment to shared ownership.
+
+| Crate | Responsibility |
+| --- | --- |
+| mem-materia-core | Buffer ranges, ownership, segmented sequences and cursors |
+| mem-materia-platform | Initialized aligned storage provider contract |
+| mem-materia-backend-native | Aligned global-allocator storage |
+| mem-materia | Facade; native heap is opt-in |
+
+Native OS-specific mappings, pools and vectored I/O integrations are future
+work. The native heap backend is not an OS page allocator.
+
+```rust
+use mem_materia::{BufferChain, Segment};
+
+let mut input = BufferChain::new(1024, 8);
+input.push(Segment::new(b"firstsecond".to_vec())).unwrap();
+let first = input.take_prefix(5).unwrap();
+assert_eq!(first.chunks().next(), Some(b"first".as_slice()));
+assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
+```
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for invariants and performance gates.

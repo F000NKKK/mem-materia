@@ -1,0 +1,16 @@
+[package]
+name = "mem-materia"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+native = ["dep:mem-materia-backend-native"]
+
+[dependencies]
+mem-materia-core.workspace = true
+mem-materia-platform.workspace = true
+mem-materia-backend-native = { workspace = true, optional = true }
