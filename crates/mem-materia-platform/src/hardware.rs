@@ -110,8 +110,10 @@ mod tests {
             Capability::BMI1,
             Capability::BMI2,
             Capability::NEON,
+            Capability::SSE2,
+            Capability::POPCNT,
         ];
-        for mask in 0..256_u32 {
+        for mask in 0..1024_u32 {
             let available = f
                 .iter()
                 .enumerate()
@@ -122,6 +124,8 @@ mod tests {
                 Candidate::new(f[0].union(f[1]), 2),
                 Candidate::new(f[5].union(f[6]), 1),
                 Candidate::new(f[7], 4),
+                Candidate::new(f[8].union(f[9]), 5),
+                Candidate::new(f[9], 6),
             ];
             let expected = if mask & 0b11100 == 0b11100 {
                 3
@@ -131,10 +135,18 @@ mod tests {
                 1
             } else if mask & 0b10000000 != 0 {
                 4
+            } else if mask & 0b1100000000 == 0b1100000000 {
+                5
+            } else if mask & 0b1000000000 != 0 {
+                6
             } else {
                 0
             };
             assert_eq!(select(available, &candidates, 0), expected);
+            for (index, flag) in f.iter().enumerate() {
+                assert_eq!(available.contains(*flag), mask & (1 << index) != 0);
+                assert!(!available.without(*flag).contains(*flag));
+            }
         }
     }
 

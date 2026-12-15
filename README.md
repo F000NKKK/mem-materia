@@ -31,11 +31,15 @@ boundary split promotes only the affected segment to shared ownership.
 | --- | --- |
 | mem-materia-core | Buffer ranges, ownership, segmented sequences and cursors |
 | mem-materia-platform | Initialized aligned storage provider contract |
-| mem-materia-backend-native | Aligned global-allocator storage |
+| mem-materia-backend-native | Aligned storage, bounded slab pools and optional CPU dispatch |
 | mem-materia | Facade; native heap is opt-in |
 
-Native OS-specific mappings, pools and vectored I/O integrations are future
-work. The native heap backend is not an OS page allocator.
+The optional `native` backend includes fixed-layout aligned slab pools.
+Owned leases can cross threads and shared buffer views; borrowed leases,
+batches and groups avoid per-checkout reference counting. Exhaustion is
+explicit, with no fallback allocation. The `runtime-dispatch` feature
+selects a supported batch bitmap kernel when the pool is constructed.
+OS page mappings and downstream I/O integration remain separate work.
 
 ```rust
 use mem_materia::{BufferChain, Segment};

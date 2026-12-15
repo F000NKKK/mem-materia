@@ -87,21 +87,49 @@ mod tests {
     #[test]
     fn x86_capabilities_match_standard_detection() {
         let f = features();
-        assert_eq!(
-            f.contains(Capability::BMI2),
-            std::is_x86_feature_detected!("bmi2")
-        );
-        assert_eq!(
-            f.contains(Capability::AVX2),
-            std::is_x86_feature_detected!("avx2")
-        );
-        assert_eq!(
-            f.contains(Capability::AVX512F),
-            std::is_x86_feature_detected!("avx512f")
-        );
-        assert_eq!(
-            f.contains(Capability::AVX512BW),
-            std::is_x86_feature_detected!("avx512bw")
-        );
+        let checks = [
+            (Capability::SSE2, std::is_x86_feature_detected!("sse2")),
+            (Capability::AVX, std::is_x86_feature_detected!("avx")),
+            (Capability::AVX2, std::is_x86_feature_detected!("avx2")),
+            (
+                Capability::AVX512F,
+                std::is_x86_feature_detected!("avx512f"),
+            ),
+            (
+                Capability::AVX512BW,
+                std::is_x86_feature_detected!("avx512bw"),
+            ),
+            (
+                Capability::AVX512VL,
+                std::is_x86_feature_detected!("avx512vl"),
+            ),
+            (Capability::BMI1, std::is_x86_feature_detected!("bmi1")),
+            (Capability::BMI2, std::is_x86_feature_detected!("bmi2")),
+            (Capability::POPCNT, std::is_x86_feature_detected!("popcnt")),
+        ];
+        for (capability, expected) in checks {
+            assert_eq!(f.contains(capability), expected, "{capability:?}");
+        }
+        assert!(!f.contains(Capability::NEON));
+    }
+
+    #[cfg(all(target_arch = "aarch64", not(miri)))]
+    #[test]
+    fn aarch64_capabilities_match_standard_detection() {
+        let expected = if std::arch::is_aarch64_feature_detected!("neon") {
+            Capability::NEON
+        } else {
+            Capability::NONE
+        };
+        assert_eq!(features(), expected);
+    }
+
+    #[cfg(any(
+        miri,
+        not(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64"))
+    ))]
+    #[test]
+    fn unsupported_or_interpreted_targets_use_empty_snapshot() {
+        assert_eq!(features(), Capability::NONE);
     }
 }

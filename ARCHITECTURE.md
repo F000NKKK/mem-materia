@@ -38,8 +38,8 @@ Borrowed chunk traversal preserves logical order and never consumes owners.
 
 ## Integration roadmap
 
-Implement reusable aligned pools with bounded capacity and reclamation,
-including tests for cross-thread release. Add OS mapping backends only when
+The fixed-layout aligned pool, bounded capacity and cross-thread lease
+reclamation are implemented below. Add OS mapping backends only when
 real platform capabilities are implemented. Introduce bounded receive and
 scatter/gather contracts in Async Lattice, then connect Transport, Tunnel,
 Link, IP, TLS, QUIC, HTTP and DNS. Keep protocol and runtime dependencies out
@@ -208,7 +208,7 @@ kernel is useful for same-binary comparison and conservative policy.
 
 ## Memory stabilization
 
-The pool and hardware provider are integrated on the current master without
+The stabilization branch integrates the pool and hardware provider without
 replacing existing Core buffer, chain or cursor algorithms. Portable and
 runtime-dispatch profiles remain explicit. Compare group reclamation,
 locality hints, same-binary dispatch and heap allocation separately; an
