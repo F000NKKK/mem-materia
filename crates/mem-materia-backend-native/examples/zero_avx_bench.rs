@@ -298,7 +298,13 @@ materia_zero_avx512_skip_tail:
                     for round in 0..7 {
                         for i in 0..kernels.len() {
                             let variant = (round + i) % kernels.len();
-                            samples[variant].push(measure(kernels[variant].1, region, len, stride, blocks));
+                            samples[variant].push(measure(
+                                kernels[variant].1,
+                                region,
+                                len,
+                                stride,
+                                blocks,
+                            ));
                         }
                     }
                     for ((name, _), values) in kernels.iter().zip(&mut samples) {

@@ -165,7 +165,7 @@ number of highest available bits instead of walking the requested prefix.
 The BMI2 path remains unchanged. Both paths are checked against the same
 reference model and measured independently from group initialization.
 
-## Proposed shared hardware dispatch boundary (candidate)
+## Domain-local hardware capabilities (candidate)
 
 Portable platform::hardware contains only feature flags and ordered,
 allocation-free selection of typed implementations. It is not a detector
@@ -184,8 +184,9 @@ CPU detection follows the standard library's process-level CPU feature
 contract, not per-core migration tracking. Explicit target-feature builds
 still require the features they were compiled for.
 
-Async and Materia have independent platform crates today. The eventual
-shared domain-neutral platform capability module should have one canonical
-owner; moving this contract/detector to a neutral shared crate needs an
-accepted cross-repository ADR and coordinated dependency pins. Do not copy
-this implementation into Async or introduce a reverse Materia→Async edge.
+Each domain owns a Capability and CapabilityProvider in its platform crate.
+Materia publishes native::hardware::NativeCapabilities and its cached
+snapshot. Async's native backend maps the reported CPU capabilities to
+its local flags and probes only additional runtime-specific capabilities.
+No new shared library or reverse dependency. This follows the Net Lattice
+capability pattern; shared architecture does not imply shared type identity.

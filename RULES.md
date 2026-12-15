@@ -296,3 +296,18 @@ decision, not a preferred spelling of a loop.
 
 Repository-specific rules remain applicable; reconcile conflicts explicitly
 rather than silently overriding established contracts.
+
+### Runtime capability pattern
+
+Each domain owns its local `Capability` flags and `CapabilityProvider` port
+in its platform crate. Use the same architecture pattern across domains,
+not a shared hardware library or a cross-domain public type identity.
+A backend reports only usable capabilities; it may reuse lower-layer
+observations by explicitly mapping flags into its own type. Materia owns
+the CPU/OS instruction detection used by Async. Async imports that snapshot
+in its native backend and probes only additional runtime-specific facts.
+No CPU re-probe for inherited flags, no dependencies from Core to Platform
+or from Materia to Async, and no new external hardware crate. Feature
+availability does not determine speed: prioritize measured kernels, cache
+selection outside hot loops, and preserve a portable fallback. Synthetic
+capabilities may test selection but must never authorize unsafe instructions.

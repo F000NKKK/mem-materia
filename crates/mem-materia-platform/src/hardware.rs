@@ -5,10 +5,12 @@
 //! before invoking instruction-specific kernels.
 
 /// CPU instruction capabilities usable by a native provider.
+///
+/// This is Materia's domain-local capability type, not a cross-library ABI.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct CpuFeatures(u32);
+pub struct Capability(u32);
 
-impl CpuFeatures {
+impl Capability {
     /// No optional hardware capabilities.
     pub const NONE: Self = Self(0);
     /// x86 SSE2 (128-bit vectors).
@@ -67,16 +69,27 @@ impl CpuFeatures {
     }
 }
 
+/// Reports the capabilities observed by this backend.
+pub trait CapabilityProvider {
+    /// Returns usable capabilities, without exposing a detector implementation.
+    fn capabilities(&self) -> Capability;
+
+    /// Whether every requested capability is available.
+    fn supports(&self, required: Capability) -> bool {
+        self.capabilities().contains(required)
+    }
+}
+
 /// A typed implementation and all CPU features that it requires.
 #[derive(Clone, Copy, Debug)]
 pub struct Candidate<T> {
-    required: CpuFeatures,
+    required: Capability,
     implementation: T,
 }
 
 impl<T> Candidate<T> {
     /// Describes an implementation without invoking it.
-    pub const fn new(required: CpuFeatures, implementation: T) -> Self {
+    pub const fn new(required: Capability, implementation: T) -> Self {
         Self {
             required,
             implementation,
@@ -89,7 +102,7 @@ impl<T> Candidate<T> {
 /// Returns the explicit fallback when no candidate matches. The ordering is
 /// policy, not hardware detection: the widest vector need not be fastest.
 /// This function allocates nothing and does not execute the implementation.
-pub fn select<T: Copy>(available: CpuFeatures, candidates: &[Candidate<T>], fallback: T) -> T {
+pub fn select<T: Copy>(available: Capability, candidates: &[Candidate<T>], fallback: T) -> T {
     candidates
         .iter()
         .find(|candidate| available.contains(candidate.required))
@@ -103,21 +116,21 @@ mod tests {
     #[test]
     fn all_feature_combinations_respect_requirements_and_priority() {
         let f = [
-            CpuFeatures::AVX,
-            CpuFeatures::AVX2,
-            CpuFeatures::AVX512F,
-            CpuFeatures::AVX512BW,
-            CpuFeatures::AVX512VL,
-            CpuFeatures::BMI1,
-            CpuFeatures::BMI2,
-            CpuFeatures::NEON,
+            Capability::AVX,
+            Capability::AVX2,
+            Capability::AVX512F,
+            Capability::AVX512BW,
+            Capability::AVX512VL,
+            Capability::BMI1,
+            Capability::BMI2,
+            Capability::NEON,
         ];
         for mask in 0..256_u32 {
             let available = f
                 .iter()
                 .enumerate()
                 .filter(|(index, _)| mask & (1 << *index) != 0)
-                .fold(CpuFeatures::NONE, |set, (_, feature)| set.union(*feature));
+                .fold(Capability::NONE, |set, (_, feature)| set.union(*feature));
             let candidates = [
                 Candidate::new(f[2].union(f[3]).union(f[4]), 3),
                 Candidate::new(f[0].union(f[1]), 2),
@@ -141,18 +154,18 @@ mod tests {
 
     #[test]
     fn policy_can_disable_features_and_prefer_narrower_kernels() {
-        let available = CpuFeatures::AVX2.union(CpuFeatures::AVX512F);
+        let available = Capability::AVX2.union(Capability::AVX512F);
         let candidates = [
-            Candidate::new(CpuFeatures::AVX2, 256),
-            Candidate::new(CpuFeatures::AVX512F, 512),
+            Candidate::new(Capability::AVX2, 256),
+            Candidate::new(Capability::AVX512F, 512),
         ];
         assert_eq!(select(available, &candidates, 0), 256);
         assert_eq!(
-            select(available.without(CpuFeatures::AVX2), &candidates, 0),
+            select(available.without(Capability::AVX2), &candidates, 0),
             512
         );
-        assert_eq!(available.intersection(CpuFeatures::AVX2), CpuFeatures::AVX2);
+        assert_eq!(available.intersection(Capability::AVX2), Capability::AVX2);
         assert_eq!(select(available, &[], 0), 0);
-        assert!(available.contains(CpuFeatures::NONE));
+        assert!(available.contains(Capability::NONE));
     }
 }

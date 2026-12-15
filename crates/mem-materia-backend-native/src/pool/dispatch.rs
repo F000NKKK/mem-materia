@@ -11,9 +11,9 @@ impl Selector {
     pub(super) fn detect() -> Self {
         #[cfg(all(target_arch = "x86_64", not(miri)))]
         {
-            use mem_materia_platform::hardware::{Candidate, CpuFeatures, select};
+            use mem_materia_platform::hardware::{Candidate, Capability, select};
 
-            let candidates = [Candidate::new(CpuFeatures::BMI2, pdep as Kernel)];
+            let candidates = [Candidate::new(Capability::BMI2, pdep as Kernel)];
             Self(select(
                 crate::hardware::features(),
                 &candidates,
