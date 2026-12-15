@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "Ownership-first memory primitives and optional native storage providers."
 
 [features]
 default = []

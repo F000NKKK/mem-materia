@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "Native aligned allocations, bounded slab pools and explicit storage reclamation."
 
 [features]
 default = []
