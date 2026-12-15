@@ -4,6 +4,19 @@ on:
   pull_request:
 
 jobs:
+  architecture:
+    name: architecture (declared crate graph)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.85"
+      - name: Check declared crate architecture
+        run: |
+          python3 scripts/check_architecture.py --self-test
+          python3 scripts/check_architecture.py
+
   test:
     strategy:
       fail-fast: false
