@@ -290,15 +290,15 @@ materia_zero_avx512_skip_tail:
                     let start = aligned_offset(&storage) + offset;
                     let region = &mut storage[start..start + stride * blocks];
                     assert_eq!(region.as_ptr().addr() % 64, offset);
-                    let mut samples = vec![[0.0; 7]; kernels.len()];
+                    let mut samples: Vec<Vec<f64>> =
+                        (0..kernels.len()).map(|_| Vec::with_capacity(7)).collect();
                     for &(_, kernel) in &kernels {
                         measure(kernel, region, len, stride, blocks);
                     }
                     for round in 0..7 {
                         for i in 0..kernels.len() {
                             let variant = (round + i) % kernels.len();
-                            samples[variant][round] =
-                                measure(kernels[variant].1, region, len, stride, blocks);
+                            samples[variant].push(measure(kernels[variant].1, region, len, stride, blocks));
                         }
                     }
                     for ((name, _), values) in kernels.iter().zip(&mut samples) {

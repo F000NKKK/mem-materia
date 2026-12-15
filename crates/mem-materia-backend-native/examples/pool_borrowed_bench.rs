@@ -81,24 +81,25 @@ fn main() {
                 workers * usize::BITS as usize,
             )
             .unwrap();
-            let mut times = [[0.0; 7]; 2];
+            let mut times = [[0.0; 2]; 7];
             let mut retries = [0; 2];
             for borrowed in [false, true] {
                 run(&pool, workers, borrowed);
             }
-            for round in 0..7 {
+            for (round, sample) in times.iter_mut().enumerate() {
                 for offset in 0..2 {
                     let variant = (round + offset) % 2;
                     let (ns, failed) = run(&pool, workers, variant == 1);
-                    times[variant][round] = ns;
+                    sample[variant] = ns;
                     retries[variant] = retries[variant].max(failed);
                 }
             }
-            for values in &mut times {
-                values.sort_by(f64::total_cmp);
-            }
-            let a = times[0][3];
-            let b = times[1][3];
+            let mut first = times.map(|row| row[0]);
+            let mut second = times.map(|row| row[1]);
+            first.sort_by(f64::total_cmp);
+            second.sort_by(f64::total_cmp);
+            let a = first[3];
+            let b = second[3];
             println!(
                 "{size},{workers},{a:.3},{b:.3},{:.3},{},{}",
                 a / b,

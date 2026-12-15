@@ -88,14 +88,15 @@ mod x86 {
             for offset in [0, 1, 31] {
                 let mut storage = vec![0xa5; len + offset];
                 let region = &mut storage[offset..];
-                let mut samples = vec![[0.0; 7]; kernels.len()];
+                let mut samples: Vec<Vec<f64>> =
+                    (0..kernels.len()).map(|_| Vec::with_capacity(7)).collect();
                 for &(_, kernel) in &kernels {
                     measure(kernel, region);
                 }
                 for round in 0..7 {
                     for index in 0..kernels.len() {
                         let variant = (round + index) % kernels.len();
-                        samples[variant][round] = measure(kernels[variant].1, region);
+                        samples[variant].push(measure(kernels[variant].1, region));
                     }
                 }
                 for ((name, _), values) in kernels.iter().zip(&mut samples) {

@@ -116,7 +116,7 @@ mod tests {
             let available = f
                 .iter()
                 .enumerate()
-                .filter(|(index, _)| mask & (1 << index) != 0)
+                .filter(|(index, _)| mask & (1 << *index) != 0)
                 .fold(CpuFeatures::NONE, |set, (_, feature)| set.union(*feature));
             let candidates = [
                 Candidate::new(f[2].union(f[3]).union(f[4]), 3),
@@ -151,10 +151,7 @@ mod tests {
             select(available.without(CpuFeatures::AVX2), &candidates, 0),
             512
         );
-        assert_eq!(
-            available.intersection(CpuFeatures::AVX2),
-            CpuFeatures::AVX2
-        );
+        assert_eq!(available.intersection(CpuFeatures::AVX2), CpuFeatures::AVX2);
         assert_eq!(select(available, &[], 0), 0);
         assert!(available.contains(CpuFeatures::NONE));
     }

@@ -1,0 +1,77 @@
+name: Hardware dispatch validation and benchmark
+on:
+  push:
+    branches: [perf/platform-hardware-dispatch]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Validate portable and runtime paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --workspace --all-features
+          cargo test -p mem-materia-backend-native --no-default-features
+          cargo check --workspace --no-default-features
+          python3 scripts/check_architecture.py --self-test
+          python3 scripts/check_architecture.py
+      - name: Compare one-time runtime selection with static builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bench-results "$RUNNER_TEMP/dispatch-bin"
+          { git rev-parse HEAD; rustc -Vv; lscpu; } > bench-results/environment.txt
+          for variant in portable runtime; do
+            args=()
+            if [[ "$variant" == runtime ]]; then args=(--features runtime-dispatch); fi
+            cargo build --release -p mem-materia-backend-native --example pool_rank_bench "${args[@]}"
+            cp target/release/examples/pool_rank_bench "$RUNNER_TEMP/dispatch-bin/$variant"
+          done
+          variants=(portable runtime)
+          if grep -qw bmi2 /proc/cpuinfo; then
+            RUSTFLAGS="-C target-feature=+bmi2" cargo build --release -p mem-materia-backend-native --example pool_rank_bench
+            cp target/release/examples/pool_rank_bench "$RUNNER_TEMP/dispatch-bin/static-bmi2"
+            variants+=(static-bmi2)
+            objdump -d -C "$RUNNER_TEMP/dispatch-bin/runtime" > bench-results/runtime.asm
+            grep -qE '\bpdep\b' bench-results/runtime.asm
+          fi
+          for i in {0..6}; do
+            for ((j=0; j<${#variants[@]}; j++)); do
+              variant=${variants[$(((i+j)%${#variants[@]}))]}
+              "$RUNNER_TEMP/dispatch-bin/$variant" > "bench-results/$variant-$i.csv"
+            done
+          done
+          python3 - <<'PY'
+          import csv
+          import statistics
+          from pathlib import Path
+          folder = Path('bench-results')
+          data = {}
+          for path in folder.glob('*-?.csv'):
+              variant = path.stem.rsplit('-', 1)[0]
+              with path.open() as source:
+                  for row in csv.DictReader(source):
+                      key = variant, row['case'], int(row['bytes']), int(row['limit']), int(row['selected'])
+                      data.setdefault(key, []).append(float(row['median_ns_per_group']))
+          with (folder / 'summary.csv').open('w') as output:
+              writer = csv.writer(output)
+              writer.writerow(['variant', 'case', 'bytes', 'limit', 'selected', 'ns_per_group', 'speedup_vs_portable'])
+              for (variant, case, size, limit, selected), samples in sorted(data.items()):
+                  assert len(samples) == 7
+                  value = statistics.median(samples)
+                  baseline = statistics.median(data['portable', case, size, limit, selected])
+                  writer.writerow([variant, case, size, limit, selected, f'{value:.3f}', f'{baseline/value:.3f}'])
+          print((folder / 'summary.csv').read_text())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hardware-dispatch
+          path: bench-results/

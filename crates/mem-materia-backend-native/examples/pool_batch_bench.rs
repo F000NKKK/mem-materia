@@ -47,18 +47,19 @@ fn main() {
             }
             run(&pool, width, false);
             run(&pool, width, true);
-            let mut times = [[0.0; 7]; 2];
-            for round in 0..7 {
+            let mut times = [[0.0; 2]; 7];
+            for (round, sample) in times.iter_mut().enumerate() {
                 for offset in 0..2 {
                     let variant = (round + offset) % 2;
-                    times[variant][round] = run(&pool, width, variant == 1);
+                    sample[variant] = run(&pool, width, variant == 1);
                 }
             }
-            for values in &mut times {
-                values.sort_by(f64::total_cmp);
-            }
-            let a = times[0][3];
-            let b = times[1][3];
+            let mut first = times.map(|row| row[0]);
+            let mut second = times.map(|row| row[1]);
+            first.sort_by(f64::total_cmp);
+            second.sort_by(f64::total_cmp);
+            let a = first[3];
+            let b = second[3];
             println!("{bytes},{width},{a:.3},{b:.3},{:.3}", a / b);
         }
     }
