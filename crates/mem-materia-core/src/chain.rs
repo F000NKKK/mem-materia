@@ -314,6 +314,55 @@ impl<'a, B: AsRef<[u8]>> Cursor<'a, B> {
         }
     }
 
+    /// Reads a fixed-width field without flattening the chain or allocating.
+    ///
+    /// Insufficient input leaves the position unchanged. A zero-width read
+    /// succeeds without reading storage or changing the position.
+    ///
+    /// ```
+    /// use mem_materia_core::{BufferChain, Segment};
+    ///
+    /// let mut chain = BufferChain::new(4, 2);
+    /// chain.push(Segment::new(&b"ab"[..])).unwrap();
+    /// chain.push(Segment::new(&b"cd"[..])).unwrap();
+    /// let mut cursor = chain.cursor();
+    /// assert_eq!(cursor.read_array::<3>(), Some(*b"abc"));
+    /// assert_eq!(cursor.read_array::<2>(), None);
+    /// assert_eq!(cursor.read_array::<1>(), Some(*b"d"));
+    /// ```
+    pub fn read_array<const N: usize>(&mut self) -> Option<[u8; N]> {
+        if N > self.remaining {
+            return None;
+        }
+        let mut output = [0; N];
+        if N == 0 {
+            return Some(output);
+        }
+
+        let first = self.chunk();
+        if let Some(array) = first.first_chunk::<N>() {
+            self.consume_chunk(N, first.len());
+            return Some(*array);
+        }
+
+        // Copy each touched span once. The preflight guarantees that the
+        // immutable chain has enough data for every remaining output byte.
+        let mut chunk = first;
+        let mut rest = output.as_mut_slice();
+        loop {
+            let count = rest.len().min(chunk.len());
+            debug_assert_ne!(count, 0);
+            let (prefix, tail) = rest.split_at_mut(count);
+            prefix.copy_from_slice(&chunk[..count]);
+            self.consume_chunk(count, chunk.len());
+            if tail.is_empty() {
+                return Some(output);
+            }
+            rest = tail;
+            chunk = self.chunk();
+        }
+    }
+
     // Only for bytes already read from the current nonempty chunk.
     fn consume_chunk(&mut self, count: usize, available: usize) {
         self.remaining -= count;
@@ -619,6 +668,87 @@ mod tests {
         assert_eq!(cursor.read_u16_be(), None);
         assert_eq!(cursor.remaining(), 1);
         assert_eq!(cursor.read_u8(), bytes.last().copied());
+        assert_eq!(cursor.remaining(), 0);
+        assert!(cursor.chunk().is_empty());
+    }
+
+    #[test]
+    fn cursor_array_reads_match_every_partition_and_start_offset() {
+        fn check<const N: usize>(chain: &BufferChain<&[u8]>, bytes: &[u8], start: usize) {
+            let mut cursor = chain.cursor();
+            cursor.advance(start).unwrap();
+            let expected = bytes[start..].first_chunk::<N>().copied();
+            assert_eq!(cursor.read_array::<N>(), expected);
+            let read = if expected.is_some() { N } else { 0 };
+            assert_eq!(cursor.remaining(), bytes.len() - start - read);
+            assert_eq!(cursor.read_u8(), bytes.get(start + read).copied());
+        }
+
+        let bytes = *b"abcdefgh";
+        for mask in 0..(1 << (bytes.len() - 1)) {
+            let mut chain = BufferChain::new(bytes.len(), bytes.len());
+            let mut start = 0;
+            for end in 1..=bytes.len() {
+                if end == bytes.len() || mask & (1 << (end - 1)) != 0 {
+                    chain.push(Segment::new(&bytes[start..end])).unwrap();
+                    start = end;
+                }
+            }
+            for start in 0..=bytes.len() {
+                check::<0>(&chain, &bytes, start);
+                check::<1>(&chain, &bytes, start);
+                check::<2>(&chain, &bytes, start);
+                check::<3>(&chain, &bytes, start);
+                check::<4>(&chain, &bytes, start);
+                check::<8>(&chain, &bytes, start);
+                check::<9>(&chain, &bytes, start);
+            }
+        }
+        check::<0>(&BufferChain::new(0, 0), b"", 0);
+        check::<1>(&BufferChain::new(0, 0), b"", 0);
+    }
+
+    #[test]
+    fn cursor_array_touches_each_owner_once_and_does_not_read_on_short_input() {
+        use core::cell::Cell;
+
+        #[derive(Debug)]
+        struct Metered<'a>(&'a Cell<usize>, &'static [u8]);
+
+        impl AsRef<[u8]> for Metered<'_> {
+            fn as_ref(&self) -> &[u8] {
+                self.0.set(self.0.get() + 1);
+                self.1
+            }
+        }
+
+        let reads = [Cell::new(0), Cell::new(0), Cell::new(0)];
+        let mut chain = BufferChain::new(8, 3);
+        chain
+            .push(Segment::new(Metered(&reads[0], b"abc")))
+            .unwrap();
+        chain
+            .push(Segment::Shared(crate::SharedBuffer::new(Metered(
+                &reads[1], b"de",
+            ))))
+            .unwrap();
+        chain
+            .push(Segment::new(Metered(&reads[2], b"fgh")))
+            .unwrap();
+        for count in &reads {
+            count.set(0);
+        }
+        let mut cursor = chain.cursor();
+        cursor.advance(1).unwrap();
+        assert_eq!(cursor.read_array::<8>(), None);
+        assert_eq!(cursor.read_array::<0>(), Some([]));
+        assert!(reads.iter().all(|count| count.get() == 0));
+        assert_eq!(cursor.remaining(), 7);
+
+        assert_eq!(cursor.read_array::<6>().unwrap(), *b"bcdefg");
+        assert!(reads.iter().all(|count| count.get() == 1));
+        assert_eq!(cursor.remaining(), 1);
+        assert_eq!(cursor.read_array::<1>(), Some(*b"h"));
         assert_eq!(cursor.remaining(), 0);
         assert!(cursor.chunk().is_empty());
     }
