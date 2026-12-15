@@ -13,6 +13,8 @@ use crate::{AlignedStorage, GlobalHeap};
 
 const BITS: usize = usize::BITS as usize;
 
+mod zero;
+
 // Avoid false sharing between words when independent producers select
 // different slot groups. This is a layout hint, not a platform ABI.
 #[repr(align(64))]
@@ -470,10 +472,17 @@ impl<'a> BorrowedBatch<'a> {
             word: self.word,
             mask: core::mem::take(&mut self.remaining),
         };
-        for index in group.indices() {
-            // SAFETY: the group has exclusive ownership of all these slots,
-            // and none of their bytes has been exposed yet.
-            unsafe { group.pool.0.zero_slot(index) };
+        // SAFETY: the group exclusively owns every selected slot.
+        // None of its bytes has been exposed yet. Bounds are guaranteed
+        // by construction and the bitmap's permanently occupied tail.
+        unsafe {
+            zero::zero_mask(
+                group.pool.0.slab.pointer.as_ptr(),
+                group.pool.0.stride,
+                group.pool.0.layout.size(),
+                group.word * BITS,
+                group.mask,
+            );
         }
         group
     }

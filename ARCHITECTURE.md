@@ -133,3 +133,13 @@ are disjoint. No chunk can outlive the group. Dropping it returns the entire
 mask with a single Release RMW. A partially consumed BorrowedBatch can
 transfer its remaining mask into a group; yielded leases are unaffected.
 This path is intended for buffers with a common reclamation lifetime.
+
+## Bulk initialization of group-owned slots
+
+A reserved bitmap mask is decomposed into contiguous runs of set bits.
+For each run, one write_bytes clears the span from the first slot to the
+end of the last slot, including alignment padding between reserved slots.
+Unselected slots and trailing padding are never touched. Zero-sized slots
+perform no writes. The operation retains exclusive ownership of the entire
+run and uses the compiler's portable memset lowering; no instruction-set
+extension is required. No runtime feature or dependency change.

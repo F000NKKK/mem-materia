@@ -156,3 +156,36 @@ fn concurrent_groups_and_independent_leases_do_not_overlap() {
     assert_eq!(pool.try_borrow_group(1).unwrap_err(), PoolError::Exhausted);
     drop(held);
 }
+
+#[test]
+fn bulk_initialization_preserves_live_neighbors_for_every_mask() {
+    for size in [1, 17, 64, 129] {
+        let pool = AlignedPool::new(Layout::from_size_align(size, 64).unwrap(), 8).unwrap();
+        for mask in 1..256_usize {
+            let mut held: Vec<_> = (0..8)
+                .map(|index| {
+                    let mut lease = pool.try_borrow().unwrap();
+                    lease.as_mut().fill(index as u8 + 1);
+                    Some(lease)
+                })
+                .collect();
+            for (index, lease) in held.iter_mut().enumerate() {
+                if mask & (1 << index) != 0 {
+                    drop(lease.take());
+                }
+            }
+            let mut group = pool.try_borrow_group(8).unwrap();
+            assert_eq!(group.len(), mask.count_ones() as usize);
+            for chunk in group.chunks_mut() {
+                assert!(chunk.iter().all(|&byte| byte == 0));
+                chunk.fill(255);
+            }
+            for (index, lease) in held.iter().enumerate() {
+                if let Some(lease) = lease {
+                    assert!(lease.as_ref().iter().all(|&byte| byte == index as u8 + 1));
+                }
+            }
+            drop((group, held));
+        }
+    }
+}
