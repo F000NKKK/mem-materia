@@ -53,3 +53,27 @@ fn legacy_chain_calls_preserve_borrowed_and_owned_access() {
     assert!(matches!(prefix.pop_front(), Some(BufferSegment::Owned(_))));
     assert_eq!(input.chunks().next(), Some([2, 3].as_slice()));
 }
+
+#[test]
+fn copying_range_from_shared_prefix_preserves_the_next_visible_byte() {
+    use mem_materia_core::{BufferChain, Segment};
+
+    let mut chain = BufferChain::new(12, 3);
+    for bytes in [&b"Xabc"[..], &b"defg"[..], &b"hiYZ"[..]] {
+        chain.push(Segment::new(bytes)).unwrap();
+    }
+    chain.discard_prefix(1).unwrap();
+    let prefix = chain.split_to(10).unwrap();
+
+    let mut cursor = prefix.cursor();
+    let mut scratch = [0xA5; 12];
+    cursor.read_exact_into(&mut scratch[1..8]).unwrap();
+    assert_eq!(&scratch[1..8], b"abcdefg");
+    assert_eq!(cursor.chunk(), b"hiY");
+    assert!(cursor.read_exact_into(&mut scratch[8..12]).is_err());
+    cursor.read_exact_into(&mut scratch[8..10]).unwrap();
+    assert_eq!(&scratch, b"\xA5abcdefghi\xA5\xA5");
+    assert_eq!(cursor.read_u8(), Some(b'Y'));
+    assert_eq!(cursor.remaining(), 0);
+    assert_eq!(chain.cursor().chunk(), b"Z");
+}

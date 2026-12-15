@@ -382,18 +382,19 @@ impl<'a, B: AsRef<[u8]>> Cursor<'a, B> {
     // The destination is nonempty and the immutable chain has at least
     // that many bytes. Each touched owner is borrowed once.
     fn copy_spans(&mut self, mut chunk: &'a [u8], mut output: &mut [u8]) {
-        loop {
-            let count = output.len().min(chunk.len());
+        while output.len() > chunk.len() {
+            let count = chunk.len();
             debug_assert_ne!(count, 0);
             let (prefix, tail) = output.split_at_mut(count);
-            prefix.copy_from_slice(&chunk[..count]);
-            self.consume_chunk(count, chunk.len());
-            if tail.is_empty() {
-                return;
-            }
+            prefix.copy_from_slice(chunk);
+            self.consume_chunk(count, count);
             output = tail;
             chunk = self.chunk();
         }
+
+        let count = output.len();
+        output.copy_from_slice(&chunk[..count]);
+        self.consume_chunk(count, chunk.len());
     }
 
     // Only for bytes already read from the current nonempty chunk.
