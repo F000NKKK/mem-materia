@@ -47,6 +47,9 @@ assert_eq!(first.chunks().next(), Some(b"first".as_slice()));
 assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
 ```
 
+Use `input.discard_prefix(n)` when consumed bytes are no longer needed.
+Unlike `take_prefix`, it does not create a second owner for a partial segment.
+
 ## 🧩 Architecture
 
 ```text
