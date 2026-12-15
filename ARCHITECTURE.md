@@ -26,6 +26,12 @@
    I/O. A pool belongs to the allocation layer; no protocol-specific pool is
    needed for unchanged data. External lease types can be used as buffer owners.
 
+`BufferChain::discard_prefix` releases fully consumed segments and narrows
+an interior suffix in place. Unlike `take_prefix`, it does not create a
+second owner or a descriptor collection. Existing shared owners stay shared;
+exclusive owners stay exclusive. Invalid counts leave the chain unchanged.
+Borrowed chunk traversal preserves logical order and never consumes owners.
+
 ## Integration roadmap
 
 Implement reusable aligned pools with bounded capacity and reclamation,
