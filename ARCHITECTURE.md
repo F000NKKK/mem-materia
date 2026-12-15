@@ -52,7 +52,9 @@ The four-crate graph is checked by [scripts/check_architecture.py](scripts/check
 using Cargo metadata without resolving external dependencies. Core and Platform
 have no dependencies. The native backend depends only on Platform; the facade
 uses Core and Platform and activates the native backend only through the explicit
-`native` feature. Default features are empty. All declared edges must refer to
+`native` feature. Default features are empty. The candidate runtime-dispatch feature explicitly
+activates native CPU detection with std and does not change crate edges.
+All declared edges must refer to
 the correct workspace packages; new crates, external dependencies (including
 test/build dependencies), target-specific edges and changed feature contracts
 require explicit review. This is a declaration check, not an unsafe-code audit
@@ -162,3 +164,28 @@ single-slot request. For near-full sparse selections, it removes a small
 number of highest available bits instead of walking the requested prefix.
 The BMI2 path remains unchanged. Both paths are checked against the same
 reference model and measured independently from group initialization.
+
+## Proposed shared hardware dispatch boundary (candidate)
+
+Portable platform::hardware contains only feature flags and ordered,
+allocation-free selection of typed implementations. It is not a detector
+and synthetic feature sets are not proof that unsafe instructions can run.
+The native backend uses Rust's standard CPU/OS detection and caches the
+snapshot in OnceLock. Miri uses the empty snapshot. The opt-in
+runtime-dispatch feature keeps the default no_std contract and the Rust 1.85
+MSRV; enabling it explicitly links std. No dependencies or crate members
+are added. Native kernels keep their own target_feature annotations and
+unsafe boundaries; the platform never calls an unsafe kernel. Pool creation
+selects a function pointer once; acquisition does not probe CPUID. The
+first integrated candidate is BMI2 PDEP. SIMD zeroing remains portable.
+Hardware availability is distinct from performance policy: a backend may
+remove a candidate or order candidates differently for measured workloads.
+CPU detection follows the standard library's process-level CPU feature
+contract, not per-core migration tracking. Explicit target-feature builds
+still require the features they were compiled for.
+
+Async and Materia have independent platform crates today. The eventual
+shared domain-neutral platform capability module should have one canonical
+owner; moving this contract/detector to a neutral shared crate needs an
+accepted cross-repository ADR and coordinated dependency pins. Do not copy
+this implementation into Async or introduce a reverse Materia→Async edge.

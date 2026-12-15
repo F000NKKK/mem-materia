@@ -4,6 +4,11 @@
 #![warn(missing_docs)]
 
 extern crate alloc;
+#[cfg(feature = "runtime-dispatch")]
+extern crate std;
+
+#[cfg(feature = "runtime-dispatch")]
+pub mod hardware;
 
 mod pool;
 pub use pool::{

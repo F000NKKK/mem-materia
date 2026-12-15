@@ -3,7 +3,7 @@
 const BITS: usize = usize::BITS as usize;
 
 #[inline]
-fn low_mask(limit: usize) -> usize {
+pub(super) fn low_mask(limit: usize) -> usize {
     if limit >= BITS {
         usize::MAX
     } else {

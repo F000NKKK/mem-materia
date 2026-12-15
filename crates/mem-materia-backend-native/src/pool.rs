@@ -14,6 +14,8 @@ use crate::{AlignedStorage, GlobalHeap};
 const BITS: usize = usize::BITS as usize;
 
 mod bits;
+#[cfg(feature = "runtime-dispatch")]
+mod dispatch;
 mod zero;
 
 // Avoid false sharing between words when independent producers select
@@ -55,6 +57,8 @@ struct Inner {
     stride: usize,
     capacity: usize,
     occupied: Vec<BitmapWord>,
+    #[cfg(feature = "runtime-dispatch")]
+    selector: dispatch::Selector,
 }
 
 impl Inner {
@@ -102,6 +106,9 @@ impl Inner {
                 if free == 0 {
                     break;
                 }
+                #[cfg(feature = "runtime-dispatch")]
+                let selected = self.selector.select(free, limit);
+                #[cfg(not(feature = "runtime-dispatch"))]
                 let selected = bits::select(free, limit);
                 match word.compare_exchange_weak(
                     used,
@@ -197,6 +204,8 @@ impl AlignedPool {
             stride,
             capacity,
             occupied,
+            #[cfg(feature = "runtime-dispatch")]
+            selector: dispatch::Selector::detect(),
         })))
     }
 
