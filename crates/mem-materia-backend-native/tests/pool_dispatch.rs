@@ -33,7 +33,9 @@ fn policy_preserves_exact_slot_order_and_contents() {
         let auto = AlignedPool::new(layout, size).unwrap();
         let portable = AlignedPool::new_with_disabled(layout, size, Capability::BMI2).unwrap();
         for mask in 0..256_usize {
-            let mut lhs: Vec<_> = (0..size).map(|_| Some(auto.try_borrow().unwrap())).collect();
+            let mut lhs: Vec<_> = (0..size)
+                .map(|_| Some(auto.try_borrow().unwrap()))
+                .collect();
             let mut rhs: Vec<_> = (0..size)
                 .map(|_| Some(portable.try_borrow().unwrap()))
                 .collect();
@@ -48,7 +50,10 @@ fn policy_preserves_exact_slot_order_and_contents() {
                 }
             }
             for limit in [0, 1, 4, 8, usize::MAX] {
-                match (auto.try_borrow_group(limit), portable.try_borrow_group(limit)) {
+                match (
+                    auto.try_borrow_group(limit),
+                    portable.try_borrow_group(limit),
+                ) {
                     (Ok(a), Ok(b)) => {
                         assert_eq!(a.len(), b.len());
                         for (x, y) in a.chunks().zip(b.chunks()) {
