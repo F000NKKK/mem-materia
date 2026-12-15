@@ -61,6 +61,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for invariants and performance gates.
 ## 🛠️ Development
 
 ```sh
+python3 scripts/check_architecture.py --self-test
+python3 scripts/check_architecture.py
 cargo check --workspace
 cargo test --workspace
 ```
