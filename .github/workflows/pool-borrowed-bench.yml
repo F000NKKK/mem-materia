@@ -1,0 +1,51 @@
+name: Borrowed slab lease benchmark
+on:
+  push:
+    branches: [perf/borrowed-pool-lease]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test -p mem-materia-backend-native
+      - run: cargo test -p mem-materia --features native --test pool_ownership
+      - name: Compare borrowed and owned paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bench-results
+          { git rev-parse HEAD; rustc -Vv; uname -a; lscpu; } > bench-results/environment.txt
+          cargo build --release -p mem-materia-backend-native --example pool_borrowed_bench
+          for i in {1..7}; do
+            target/release/examples/pool_borrowed_bench > "bench-results/run-$i.csv"
+          done
+          python3 - <<'PY'
+          import csv
+          import statistics
+          from pathlib import Path
+          folder = Path('bench-results')
+          data = {}
+          for i in range(1, 8):
+              with (folder / f'run-{i}.csv').open() as source:
+                  for row in csv.DictReader(source):
+                      key = int(row['bytes']), int(row['workers'])
+                      data.setdefault(key, []).append(row)
+          with (folder / 'summary.csv').open('w') as output:
+              writer = csv.writer(output)
+              writer.writerow(['bytes', 'workers', 'owned_ns', 'borrowed_ns', 'speedup', 'owned_retries', 'borrowed_retries'])
+              for (size, workers), rows in sorted(data.items()):
+                  assert len(rows) == 7
+                  a, b = [statistics.median(float(row[k]) for row in rows) for k in ('owned_ns', 'borrowed_ns')]
+                  retries = [max(int(row[k]) for row in rows) for k in ('owned_retries', 'borrowed_retries')]
+                  writer.writerow([size, workers, f'{a:.3f}', f'{b:.3f}', f'{a/b:.3f}', *retries])
+          print((folder / 'summary.csv').read_text())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: borrowed-slab-lease
+          path: bench-results/
