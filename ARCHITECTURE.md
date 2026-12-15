@@ -20,6 +20,7 @@
    count, not the physical size of retained backing allocations.
 4. A cursor borrows contiguous chunks and walks logical message boundaries.
    Skips read range metadata only; advancing to the end does not traverse the chain.
+   A scalar read borrows each segment it touches once, including a split word.
    It never flattens the sequence. Small scalar reads are value copies.
 5. The native heap backend guarantees requested alignment and initialized bytes.
    Future receive-specific uninitialized storage must expose only committed bytes.

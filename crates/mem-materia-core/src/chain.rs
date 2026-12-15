@@ -281,8 +281,9 @@ impl<'a, B: AsRef<[u8]>> Cursor<'a, B> {
 
     /// Reads one scalar byte.
     pub fn read_u8(&mut self) -> Option<u8> {
-        let byte = *self.chunk().first()?;
-        self.advance(1).ok()?;
+        let chunk = self.chunk();
+        let byte = *chunk.first()?;
+        self.consume_chunk(1, chunk.len());
         Some(byte)
     }
 
@@ -292,7 +293,29 @@ impl<'a, B: AsRef<[u8]>> Cursor<'a, B> {
         if self.remaining < 2 {
             return None;
         }
-        Some(u16::from_be_bytes([self.read_u8()?, self.read_u8()?]))
+        let chunk = self.chunk();
+        match *chunk {
+            [first, second, ..] => {
+                self.consume_chunk(2, chunk.len());
+                Some(u16::from_be_bytes([first, second]))
+            }
+            [first] => {
+                self.consume_chunk(1, 1);
+                Some(u16::from_be_bytes([first, self.read_u8()?]))
+            }
+            [] => None,
+        }
+    }
+
+    // Only for bytes already read from the current nonempty chunk.
+    fn consume_chunk(&mut self, count: usize, available: usize) {
+        self.remaining -= count;
+        if count == available {
+            self.segment += 1;
+            self.offset = 0;
+        } else {
+            self.offset += count;
+        }
     }
 }
 
@@ -524,6 +547,49 @@ mod tests {
         assert_eq!(cursor.advance(0), Ok(()));
         assert_eq!(cursor.advance(1), Err(RangeError));
         assert_eq!(reads.get(), 1);
+    }
+
+    #[test]
+    fn cursor_reads_words_with_one_storage_view_per_touched_segment() {
+        use core::cell::Cell;
+
+        #[derive(Debug)]
+        struct Metered<'a>(&'a Cell<usize>, &'static [u8]);
+
+        impl AsRef<[u8]> for Metered<'_> {
+            fn as_ref(&self) -> &[u8] {
+                self.0.set(self.0.get() + 1);
+                self.1
+            }
+        }
+
+        let first = Cell::new(0);
+        let second = Cell::new(0);
+        let mut chain = BufferChain::new(5, 2);
+        chain
+            .push(Segment::new(Metered(&first, &[0x12, 0x34, 0x56])))
+            .unwrap();
+        chain
+            .push(Segment::Shared(crate::SharedBuffer::new(Metered(
+                &second,
+                &[0x78, 0x9a],
+            ))))
+            .unwrap();
+        let mut cursor = chain.cursor();
+        first.set(0);
+        second.set(0);
+
+        assert_eq!(cursor.read_u16_be(), Some(0x1234));
+        assert_eq!((first.get(), second.get()), (1, 0));
+        assert_eq!(cursor.read_u16_be(), Some(0x5678));
+        assert_eq!((first.get(), second.get()), (2, 1));
+        assert_eq!(cursor.remaining(), 1);
+        assert_eq!(cursor.read_u16_be(), None);
+        assert_eq!((first.get(), second.get()), (2, 1));
+        assert_eq!(cursor.remaining(), 1);
+        assert_eq!(cursor.read_u8(), Some(0x9a));
+        assert_eq!(cursor.read_u8(), None);
+        assert_eq!((first.get(), second.get()), (2, 2));
     }
 
     #[test]
