@@ -19,11 +19,7 @@ pub(super) fn select(free: usize, limit: usize) -> usize {
     {
         // SAFETY: this binary was explicitly compiled with BMI2 enabled.
         // PDEP deposits the low bits into the available positions.
-        // Rust 1.85 requires this unsafe block; newer Rust does not.
-        #[allow(unused_unsafe)]
-        unsafe {
-            core::arch::x86_64::_pdep_u64(low_mask(limit) as u64, free as u64) as usize
-        }
+        core::arch::x86_64::_pdep_u64(low_mask(limit) as u64, free as u64) as usize
     }
     #[cfg(not(all(target_arch = "x86_64", target_feature = "bmi2", not(miri))))]
     {
@@ -42,7 +38,7 @@ pub(super) fn portable(free: usize, limit: usize) -> usize {
         return 0;
     }
     if limit == 1 {
-        return free & free.wrapping_neg();
+        return free.isolate_lowest_one();
     }
     if limit >= BITS {
         return free;

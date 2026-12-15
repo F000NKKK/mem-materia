@@ -686,18 +686,15 @@ mod tests {
     fn cursor_reads_successive_words_through_mixed_one_and_three_byte_segments() {
         let bytes = core::array::from_fn::<_, 129, _>(|index| index as u8);
         let mut chain = BufferChain::new(bytes.len(), bytes.len());
-        let mut chunks = bytes.chunks_exact(4);
-        for chunk in &mut chunks {
+        let (chunks, remainder) = bytes.as_chunks::<4>();
+        for chunk in chunks {
             chain.push(Segment::new(&chunk[..3])).unwrap();
             chain.push(Segment::new(&chunk[3..])).unwrap();
         }
-        chain.push(Segment::new(chunks.remainder())).unwrap();
+        chain.push(Segment::new(remainder)).unwrap();
         let mut cursor = chain.cursor();
-        for word in bytes.chunks_exact(2) {
-            assert_eq!(
-                cursor.read_u16_be(),
-                Some(u16::from_be_bytes([word[0], word[1]]))
-            );
+        for word in bytes.as_chunks::<2>().0 {
+            assert_eq!(cursor.read_u16_be(), Some(u16::from_be_bytes(*word)));
         }
         assert_eq!(cursor.read_u16_be(), None);
         assert_eq!(cursor.remaining(), 1);

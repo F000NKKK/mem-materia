@@ -15,6 +15,13 @@ packages share a release version.
   English/Russian architecture documentation to match the new toolchain.
 - Rust 1.85 users should remain on the 0.1 release line.
 
+### Fixed
+
+- Use the standard integer lowest-bit isolation operation and typed slice
+  chunks to satisfy Rust 1.100 Clippy without suppressing warnings.
+- Remove obsolete intrinsic safety wrappers for the previous MSRV while
+  retaining compile-time and runtime BMI2 capability checks.
+
 ## [0.1.1] - 2026-12-15
 
 ### Added

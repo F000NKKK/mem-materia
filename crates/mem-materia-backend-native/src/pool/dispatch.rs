@@ -59,12 +59,8 @@ impl Selector {
 #[cfg(all(target_arch = "x86_64", not(miri)))]
 #[target_feature(enable = "bmi2")]
 unsafe fn pdep(free: usize, limit: usize) -> usize {
-    // SAFETY: this kernel requires BMI2. The intrinsic was unsafe at the
-    // supported Rust 1.85 MSRV and is safe inside target_feature on newer Rust.
-    #[allow(unused_unsafe)]
-    unsafe {
-        core::arch::x86_64::_pdep_u64(bits::low_mask(limit) as u64, free as u64) as usize
-    }
+    // The target_feature annotation enables BMI2 inside this kernel.
+    core::arch::x86_64::_pdep_u64(bits::low_mask(limit) as u64, free as u64) as usize
 }
 
 #[cfg(test)]
