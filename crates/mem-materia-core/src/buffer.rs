@@ -108,6 +108,17 @@ impl<B> Clone for SharedBuffer<B> {
 }
 
 impl<B: AsRef<[u8]>> SharedBuffer<B> {
+    /// Shares the entire initialized region of an existing storage owner.
+    /// Allocates reference-count metadata without copying the bytes.
+    pub fn new(owner: B) -> Self {
+        Buffer::new(owner).share()
+    }
+
+    /// Shares an exclusive view, preserving its original owner and range.
+    pub fn from_owned(buffer: Buffer<B>) -> Self {
+        buffer.share()
+    }
+
     /// Visible byte length.
     pub fn len(&self) -> usize {
         self.end - self.start
@@ -131,6 +142,12 @@ impl<B: AsRef<[u8]>> SharedBuffer<B> {
         };
         self.start = end;
         Ok(prefix)
+    }
+
+    /// Recovers exclusive ownership, equivalent to `try_unshare`.
+    /// On failure returns the unchanged shared view.
+    pub fn try_into_owned(self) -> Result<Buffer<B>, Self> {
+        self.try_unshare()
     }
 
     /// Recovers exclusive ownership if no other shared views remain.
