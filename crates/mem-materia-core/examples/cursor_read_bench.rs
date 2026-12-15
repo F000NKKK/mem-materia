@@ -12,6 +12,7 @@ fn main() {
     for (case, parts) in [
         ("contiguous", [&BYTES[..], &[]]),
         ("crossing", [&BYTES[..1], &BYTES[1..]]),
+        ("crossing_end", [&BYTES[..1], &BYTES[1..2]]),
         ("exact_end", [&BYTES[..2], &[]]),
     ] {
         let mut chain = BufferChain::new(BYTES.len(), 2);

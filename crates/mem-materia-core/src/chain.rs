@@ -300,8 +300,15 @@ impl<'a, B: AsRef<[u8]>> Cursor<'a, B> {
                 Some(u16::from_be_bytes([first, second]))
             }
             [first] => {
-                self.consume_chunk(1, 1);
-                Some(u16::from_be_bytes([first, self.read_u8()?]))
+                // Commit the new position only after borrowing both bytes.
+                let next_index = self.segment + 1;
+                let next = self.chain.segment(next_index)?.as_ref();
+                let second = *next.first()?;
+                let exhausted = next.len() == 1;
+                self.segment = next_index + usize::from(exhausted);
+                self.offset = usize::from(!exhausted);
+                self.remaining -= 2;
+                Some(u16::from_be_bytes([first, second]))
             }
             [] => None,
         }
@@ -590,6 +597,30 @@ mod tests {
         assert_eq!(cursor.read_u8(), Some(0x9a));
         assert_eq!(cursor.read_u8(), None);
         assert_eq!((first.get(), second.get()), (2, 2));
+    }
+
+    #[test]
+    fn cursor_reads_successive_words_through_mixed_one_and_three_byte_segments() {
+        let bytes = core::array::from_fn::<_, 129, _>(|index| index as u8);
+        let mut chain = BufferChain::new(bytes.len(), bytes.len());
+        let mut chunks = bytes.chunks_exact(4);
+        for chunk in &mut chunks {
+            chain.push(Segment::new(&chunk[..3])).unwrap();
+            chain.push(Segment::new(&chunk[3..])).unwrap();
+        }
+        chain.push(Segment::new(chunks.remainder())).unwrap();
+        let mut cursor = chain.cursor();
+        for word in bytes.chunks_exact(2) {
+            assert_eq!(
+                cursor.read_u16_be(),
+                Some(u16::from_be_bytes([word[0], word[1]]))
+            );
+        }
+        assert_eq!(cursor.read_u16_be(), None);
+        assert_eq!(cursor.remaining(), 1);
+        assert_eq!(cursor.read_u8(), bytes.last().copied());
+        assert_eq!(cursor.remaining(), 0);
+        assert!(cursor.chunk().is_empty());
     }
 
     #[test]
