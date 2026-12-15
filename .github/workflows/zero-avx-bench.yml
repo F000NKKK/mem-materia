@@ -1,0 +1,57 @@
+name: AVX256 AVX512 explicit zero diagnostic
+on:
+  push:
+    branches: [perf/slab-hybrid-avx]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Validate and compare native vector instructions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p avx-results
+          { git rev-parse HEAD; rustc -Vv; lscpu; } > avx-results/environment.txt
+          cat avx-results/environment.txt
+          cargo build --release -p mem-materia-backend-native --example zero_avx_bench
+          for i in {1..7}; do
+            target/release/examples/zero_avx_bench > "avx-results/run-$i.csv"
+          done
+          for kernel in sse2 avx256 avx512; do
+            objdump -d --disassemble=materia_zero_$kernel target/release/examples/zero_avx_bench > "avx-results/$kernel.asm"
+          done
+          grep -q 'ymm0' avx-results/avx256.asm
+          grep -q 'zmm0' avx-results/avx512.asm
+          python3 - <<'PY'
+          import csv
+          import statistics
+          from pathlib import Path
+          folder = Path('avx-results')
+          data = {}
+          for i in range(1, 8):
+              with (folder / f'run-{i}.csv').open() as source:
+                  for row in csv.DictReader(source):
+                      key = row['mode'], row['kernel'], int(row['bytes']), int(row['offset'])
+                      data.setdefault(key, []).append(float(row['median_ns_per_op']))
+          with (folder / 'summary.csv').open('w') as output:
+              writer = csv.writer(output)
+              writer.writerow(['mode', 'kernel', 'bytes', 'offset', 'portable_ns', 'kernel_ns', 'speedup'])
+              for (mode, kernel, size, offset), samples in sorted(data.items()):
+                  assert len(samples) == 7
+                  a = statistics.median(data[mode, 'portable', size, offset])
+                  b = statistics.median(samples)
+                  writer.writerow([mode, kernel, size, offset, f'{a:.3f}', f'{b:.3f}', f'{a/b:.3f}'])
+          print((folder / 'summary.csv').read_text())
+          if not any(key[1] == 'avx512' for key in data):
+              print('AVX-512F unavailable on runner: execution skipped, not measured')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: avx256-avx512-diagnostic
+          path: avx-results/
