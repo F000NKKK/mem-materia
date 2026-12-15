@@ -1,0 +1,51 @@
+name: Slab dispatch policy benchmark
+on:
+  push:
+    branches: [perf/slab-dispatch-policy]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --workspace --all-features
+      - run: cargo test -p mem-materia-backend-native --no-default-features
+      - name: Compare both policies without global target features
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bench-results
+          { git rev-parse HEAD; rustc -Vv; lscpu; } > bench-results/environment.txt
+          cargo build --release -p mem-materia-backend-native --features runtime-dispatch --example pool_policy_bench
+          for i in {1..7}; do
+            target/release/examples/pool_policy_bench > "bench-results/run-$i.csv" 2> "bench-results/run-$i.features.txt"
+          done
+          cat bench-results/run-1.features.txt
+          python3 - <<'PY'
+          import csv
+          import statistics
+          from pathlib import Path
+          folder = Path('bench-results')
+          data = {}
+          for i in range(1, 8):
+              with (folder / f'run-{i}.csv').open() as source:
+                  for row in csv.DictReader(source):
+                      key = row['case'], int(row['bytes']), int(row['limit']), int(row['selected'])
+                      data.setdefault(key, []).append(row)
+          with (folder / 'summary.csv').open('w') as output:
+              writer = csv.writer(output)
+              writer.writerow(['case', 'bytes', 'limit', 'selected', 'portable_ns', 'auto_ns', 'speedup'])
+              for key, rows in sorted(data.items()):
+                  assert len(rows) == 7
+                  a, b = [statistics.median(float(row[k]) for row in rows) for k in ('portable_ns', 'auto_ns')]
+                  writer.writerow([*key, f'{a:.3f}', f'{b:.3f}', f'{a/b:.3f}'])
+          print((folder / 'summary.csv').read_text())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: slab-dispatch-policy
+          path: bench-results/
