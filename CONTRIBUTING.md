@@ -5,6 +5,10 @@ Read [AGENTS.md](AGENTS.md), [RULES.md](RULES.md) and
 
 ## Development
 
+The 0.2 workspace uses Rust 2024, Cargo resolver 3 and MSRV 1.100.0.
+Use `cargo +1.100.0 test --workspace --all-features` to verify the minimum
+supported compiler, in addition to the current stable CI checks.
+
 - Keep domain contracts independent of platform and runtime. Preserve canonical
   types, explicit capabilities, ownership and compatibility.
 - Prefer borrowing and small changes. Explain unavoidable allocations and

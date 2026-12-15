@@ -4,6 +4,8 @@
 
 ## Dependency direction
 
+The 0.2 workspace targets Rust 1.100.0 (MSRV), edition 2024 and Cargo resolver 3.
+
 - Core: no_std + alloc, safe Rust, no runtime or platform dependency.
 - Platform: no_std contracts for initialized byte storage with explicit layout.
 - Backends: implement platform contracts; unsafe code stays at the allocation boundary.
@@ -62,7 +64,7 @@ test/build dependencies), target-specific edges and changed feature contracts
 require explicit review. This is a declaration check, not an unsafe-code audit
 or a proof of runtime memory behavior.
 
-The independent architecture CI job uses Rust 1.85, the workspace MSRV.
+The independent architecture CI job uses Rust 1.100.0, the workspace MSRV.
 Run locally with Python 3 and Cargo:
 
 ```sh
@@ -189,7 +191,7 @@ allocation-free selection of typed implementations. It is not a detector
 and synthetic feature sets are not proof that unsafe instructions can run.
 The native backend uses Rust's standard CPU/OS detection and caches the
 snapshot in OnceLock. Miri uses the empty snapshot. The opt-in
-runtime-dispatch feature keeps the default no_std contract and the Rust 1.85
+runtime-dispatch feature keeps the default no_std contract and the Rust 1.100.0
 MSRV; enabling it explicitly links std. No dependencies or crate members
 are added. Native kernels keep their own target_feature annotations and
 unsafe boundaries; the platform never calls an unsafe kernel. Pool creation

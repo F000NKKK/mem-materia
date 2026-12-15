@@ -13,6 +13,8 @@
 [![License: MPL 2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange.svg)](Cargo.toml)
 
+[![MSRV](https://img.shields.io/badge/MSRV-1.100-lightgrey.svg)](Cargo.toml)
+
 🇺🇸 [English](README.md) | 🇷🇺 **Русский**
 
 [Установка](#-установка) • [История изменений](CHANGELOG.md) • [Архитектура](ARCHITECTURE.ru.md) • [Исходники](crates/) • [Разработка](#-разработка)
@@ -57,18 +59,18 @@ assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
 
 ## 📦 Установка
 
-Версия `0.1.1` — обновление документации и метаданных пакетов линии 0.1.
-Все четыре крейта имеют собственные README и согласованные версии
-зависимостей. API памяти и поведение не изменились относительно 0.1.0.
-Подробнее — в [CHANGELOG.md](CHANGELOG.md).
+Линия `0.2.0` требует Rust **1.100.0** или новее и использует редакцию
+Rust 2024 (Cargo resolver 3). Все четыре крейта имеют общую версию и MSRV.
+Для линии 0.1 минимальной версией остаётся Rust 1.85.
+Статус релиза и изменения — в [CHANGELOG.md](CHANGELOG.md).
 
 ```toml
 [dependencies]
-mem-materia = "0.1.1"
+mem-materia = "0.2.0"
 # Для slab-пула:
-# mem-materia = { version = "0.1.1", features = ["native"] }
+# mem-materia = { version = "0.2.0", features = ["native"] }
 # Для CPU dispatch и ленивого пула:
-# mem-materia = { version = "0.1.1", features = ["runtime-dispatch", "aligned-pool"] }
+# mem-materia = { version = "0.2.0", features = ["runtime-dispatch", "aligned-pool"] }
 ```
 
 | Крейт | Реестр | Документация |
@@ -87,10 +89,11 @@ Feature `aligned-pool` отдельно открывает `AlignedPool` с ле
 ## 🛠️ Разработка
 
 ```sh
+rustup toolchain install 1.100.0
 python3 scripts/check_architecture.py --self-test
 python3 scripts/check_architecture.py
 cargo check --workspace
-cargo test --workspace
+cargo +1.100.0 test --workspace --all-features
 ```
 
 Матрица поддерживаемых фич описана в архитектуре и CI репозитория.

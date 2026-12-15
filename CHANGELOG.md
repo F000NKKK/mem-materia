@@ -3,6 +3,18 @@
 All notable changes to Mem Materia are documented here. All workspace
 packages share a release version.
 
+## 0.2.0 (Unreleased)
+
+### Changed
+
+- Raise the minimum supported Rust version (MSRV) from 1.85 to 1.100.0
+  across the workspace. Rust edition 2024 and Cargo resolver 3 are retained.
+- Synchronize all four workspace crates and internal dependency requirements
+  to 0.2.0.
+- Update the CI MSRV jobs, installation examples, package READMEs and
+  English/Russian architecture documentation to match the new toolchain.
+- Rust 1.85 users should remain on the 0.1 release line.
+
 ## [0.1.1] - 2026-12-15
 
 ### Added
@@ -34,5 +46,5 @@ No memory API or runtime implementation changes compared with 0.1.0.
   owned, batch and group reservations, and optional CPU dispatch.
 - Optional lazy aligned pool with explicit idle reclamation.
 
-[0.1.1]: https://github.com/F000NKKK/mem-materia/releases/tag/v0.1.1
+[0.1.1]: https://github.com/F000NKKK/mem-materia/releases/tag/v.0.1.1
 [0.1.0]: https://crates.io/crates/mem-materia/0.1.0

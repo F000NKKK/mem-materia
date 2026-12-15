@@ -8,7 +8,7 @@
 [![docs.rs](https://img.shields.io/docsrs/mem-materia-backend-native?cacheSeconds=86400)](https://docs.rs/mem-materia-backend-native)
 [![Downloads](https://img.shields.io/crates/d/mem-materia-backend-native.svg?cacheSeconds=86400)](https://crates.io/crates/mem-materia-backend-native)
 [![License: MPL 2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](https://github.com/F000NKKK/mem-materia/blob/master/LICENSE)
-[![MSRV](https://img.shields.io/badge/MSRV-1.85-lightgrey.svg)](https://github.com/F000NKKK/mem-materia/blob/master/Cargo.toml)
+[![MSRV](https://img.shields.io/badge/MSRV-1.100-lightgrey.svg)](https://github.com/F000NKKK/mem-materia/blob/master/Cargo.toml)
 
 [Overview](#-overview) • [Features](#-key-features) • [Installation](#-installation) • [Quick Start](#-quick-start) • [Documentation](#-documentation)
 
@@ -29,11 +29,13 @@ Native storage implementation backed by Rust's global allocator. Provides explic
 
 ## 📦 Installation
 
+Version 0.2.0 requires Rust 1.100.0 or newer (edition 2024).
+
 ```toml
 [dependencies]
-mem-materia-backend-native = "0.1.1"
+mem-materia-backend-native = "0.2.0"
 # Optional features:
-# mem-materia-backend-native = { version = "0.1.1", features = ["runtime-dispatch", "aligned-pool"] }
+# mem-materia-backend-native = { version = "0.2.0", features = ["runtime-dispatch", "aligned-pool"] }
 ```
 
 ## 🎓 Quick Start

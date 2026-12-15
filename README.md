@@ -13,6 +13,8 @@
 [![License: MPL 2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange.svg)](Cargo.toml)
 
+[![MSRV](https://img.shields.io/badge/MSRV-1.100-lightgrey.svg)](Cargo.toml)
+
 🇺🇸 **English** | 🇷🇺 [Русский](README.ru.md)
 
 [Installation](#-installation) • [Changelog](CHANGELOG.md) • [Architecture](ARCHITECTURE.md) • [Source](crates/) • [Development](#-development)
@@ -63,18 +65,18 @@ Unlike `take_prefix`, it does not create a second owner for a partial segment.
 
 ## 📦 Installation
 
-`0.1.1` is the documentation and packaging update of the 0.1 line.
-All four workspace crates have dedicated package READMEs and versioned
-registry dependencies. The memory API and runtime behavior are unchanged
-from 0.1.0. See the [changelog](CHANGELOG.md).
+The `0.2.0` release line requires Rust **1.100.0** or newer and uses the
+Rust 2024 edition (Cargo resolver 3). All four workspace crates share the
+same version and MSRV. The 0.1 line retains its Rust 1.85 minimum.
+See the [changelog](CHANGELOG.md) for release status and changes.
 
 ```toml
 [dependencies]
-mem-materia = "0.1.1"
+mem-materia = "0.2.0"
 # Optional fixed-layout slab storage:
-# mem-materia = { version = "0.1.1", features = ["native"] }
+# mem-materia = { version = "0.2.0", features = ["native"] }
 # Optional runtime CPU dispatch and lazy aligned pool:
-# mem-materia = { version = "0.1.1", features = ["runtime-dispatch", "aligned-pool"] }
+# mem-materia = { version = "0.2.0", features = ["runtime-dispatch", "aligned-pool"] }
 ```
 
 | Package | Registry | API reference |
@@ -98,10 +100,11 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for invariants and performance gates.
 ## 🛠️ Development
 
 ```sh
+rustup toolchain install 1.100.0
 python3 scripts/check_architecture.py --self-test
 python3 scripts/check_architecture.py
 cargo check --workspace
-cargo test --workspace
+cargo +1.100.0 test --workspace --all-features
 ```
 
 See the architecture and repository CI for the supported feature matrix.

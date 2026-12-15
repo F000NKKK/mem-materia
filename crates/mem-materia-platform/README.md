@@ -8,7 +8,7 @@
 [![docs.rs](https://img.shields.io/docsrs/mem-materia-platform?cacheSeconds=86400)](https://docs.rs/mem-materia-platform)
 [![Downloads](https://img.shields.io/crates/d/mem-materia-platform.svg?cacheSeconds=86400)](https://crates.io/crates/mem-materia-platform)
 [![License: MPL 2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](https://github.com/F000NKKK/mem-materia/blob/master/LICENSE)
-[![MSRV](https://img.shields.io/badge/MSRV-1.85-lightgrey.svg)](https://github.com/F000NKKK/mem-materia/blob/master/Cargo.toml)
+[![MSRV](https://img.shields.io/badge/MSRV-1.100-lightgrey.svg)](https://github.com/F000NKKK/mem-materia/blob/master/Cargo.toml)
 
 [Overview](#-overview) • [Features](#-key-features) • [Installation](#-installation) • [Quick Start](#-quick-start) • [Documentation](#-documentation)
 
@@ -28,9 +28,11 @@ Portable, dependency-free `no_std` contracts for initialized aligned storage and
 
 ## 📦 Installation
 
+Version 0.2.0 requires Rust 1.100.0 or newer (edition 2024).
+
 ```toml
 [dependencies]
-mem-materia-platform = "0.1.1"
+mem-materia-platform = "0.2.0"
 ```
 
 ## 🎓 Quick Start
