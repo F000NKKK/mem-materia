@@ -3,7 +3,7 @@
 All notable changes to Mem Materia are documented here. All workspace
 packages share a release version.
 
-## 0.2.0 (Unreleased)
+## [0.2.0] - 2026-12-15
 
 ### Changed
 
