@@ -34,8 +34,8 @@ Borrowed chunk traversal preserves logical order and never consumes owners.
 
 ## Integration roadmap
 
-Implement reusable aligned pools with bounded capacity and reclamation,
-including tests for cross-thread release. Add OS mapping backends only when
+The native backend provides a fixed-layout, bounded aligned slab pool.
+Add OS mapping backends only when
 real platform capabilities are implemented. Introduce bounded receive and
 scatter/gather contracts in Async Lattice, then connect Transport, Tunnel,
 Link, IP, TLS, QUIC, HTTP and DNS. Keep protocol and runtime dependencies out
@@ -79,3 +79,17 @@ existing implementation. They support migration of Async's legacy names
 without conversion wrappers or duplicate ownership algorithms. The
 `async_compat` integration test exercises local re-exports of canonical
 Materia types; it does not compile Async or its downstream consumers.
+
+## Fixed-layout aligned slab pool
+
+AlignedPool owns one slab with an alignment-padded stride, and a word-sized
+atomic occupancy bitmap. A successful acquire CAS reserves one disjoint
+slot; release clears its bit with Release after the last lease owner is
+destroyed. Each checkout zeroes exactly the requested visible bytes before
+exposing them. Leases keep the slab alive through Arc, including across
+threads and shared buffer views. No fallback allocation occurs on exhaustion.
+The pool retains its complete slab until its last owner disappears; this is
+not a secure erasure facility. StorageProvider accepts exactly the configured
+layout. Zero-size and zero-capacity layouts are explicitly supported.
+A try-acquire scans the bitmap once; under competition it may miss a slot
+released after it has passed that word. No fairness or wait guarantee.

@@ -5,6 +5,9 @@
 
 extern crate alloc;
 
+mod pool;
+pub use pool::{AlignedPool, PoolError, PoolLease};
+
 use alloc::alloc::{alloc_zeroed, dealloc};
 use core::{alloc::Layout, fmt, ptr::NonNull, slice};
 use mem_materia_platform::StorageProvider;

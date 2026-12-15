@@ -35,3 +35,15 @@ jobs:
       - name: Verify the canonical core package
         if: runner.os == 'Linux'
         run: cargo package -p mem-materia-core
+
+  miri-pool:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri
+      - run: cargo miri setup
+      - run: cargo miri test -p mem-materia-backend-native --test pool
+      - run: cargo miri test -p mem-materia --features native --test pool_ownership

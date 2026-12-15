@@ -34,8 +34,9 @@ boundary split promotes only the affected segment to shared ownership.
 | mem-materia-backend-native | Aligned global-allocator storage |
 | mem-materia | Facade; native heap is opt-in |
 
-Native OS-specific mappings, pools and vectored I/O integrations are future
-work. The native heap backend is not an OS page allocator.
+The native backend also provides `AlignedPool`, a bounded fixed-layout slab
+with atomic slot ownership and zero-initialized leases. OS-specific mappings
+and vectored I/O integrations remain future work.
 
 ```rust
 use mem_materia::{BufferChain, Segment};
