@@ -65,3 +65,17 @@ Run locally with Python 3 and Cargo:
 python3 scripts/check_architecture.py --self-test
 python3 scripts/check_architecture.py
 ```
+
+## Canonical buffer compatibility surface
+
+`BufferChain::chunks` now exposes exact remaining length, double-ended
+traversal and fused exhaustion. Its iterator borrows the inline head and
+existing deque, without copying payloads or transferring storage ownership.
+Zero-length prefix transfer leaves even an empty reserved queue unchanged.
+
+The shared-buffer constructors `new` and `from_owned`, recovery method
+`try_into_owned`, and chain aliases `split_to` and `pop_front` reuse the
+existing implementation. They support migration of Async's legacy names
+without conversion wrappers or duplicate ownership algorithms. The
+`async_compat` integration test exercises local re-exports of canonical
+Materia types; it does not compile Async or its downstream consumers.
