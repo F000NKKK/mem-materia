@@ -5,3 +5,4 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "Portable contracts and hardware capabilities for initialized aligned storage."

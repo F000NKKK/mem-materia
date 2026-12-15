@@ -11,9 +11,12 @@ extern crate std;
 pub mod hardware;
 
 #[cfg(feature = "aligned-pool")]
-mod pool;
+mod aligned_pool;
 #[cfg(feature = "aligned-pool")]
-pub use pool::{AlignedLease, AlignedPool};
+pub use aligned_pool::{AlignedLease, AlignedPool};
+
+mod pool;
+pub use pool::{BorrowedBatch, BorrowedGroup, BorrowedPoolLease, PoolError, PoolLease, SlabPool};
 
 use alloc::alloc::{alloc_zeroed, dealloc};
 use core::{alloc::Layout, fmt, ptr::NonNull, slice};

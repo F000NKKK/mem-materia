@@ -31,11 +31,19 @@ boundary split promotes only the affected segment to shared ownership.
 | --- | --- |
 | mem-materia-core | Buffer ranges, ownership, segmented sequences and cursors |
 | mem-materia-platform | Initialized aligned storage provider contract |
-| mem-materia-backend-native | Aligned global-allocator storage |
+| mem-materia-backend-native | Aligned storage, bounded slab pools and optional CPU dispatch |
 | mem-materia | Facade; native heap is opt-in |
 
-Native OS-specific mappings and vectored I/O integrations are future
-work. The native heap backend is not an OS page allocator.
+The optional `native` backend includes `SlabPool`, a fixed-layout aligned slab pool.
+Owned leases can cross threads and shared buffer views; borrowed leases,
+batches and groups avoid per-checkout reference counting. Exhaustion is
+explicit, with no fallback allocation. The `runtime-dispatch` feature
+selects a supported batch bitmap kernel when the pool is constructed.
+The opt-in `aligned-pool` feature instead exposes `AlignedPool`: lazy,
+individually allocated storage with explicit idle reclamation and a slot
+limit. It uses `std` synchronization and returns `Ok(None)` at capacity.
+Both pools preserve owner identity; neither implicitly falls back to the other.
+OS page mappings and downstream I/O integration remain separate work.
 
 ```rust
 use mem_materia::{BufferChain, Segment};
@@ -60,14 +68,6 @@ Facade (mem-materia)
 ```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for invariants and performance gates.
-
-### Bounded aligned storage
-
-Enable `aligned-pool` to use `mem_materia::native::AlignedPool`. A fixed layout
-and slot count bound the managed payload size. Exhaustion returns `Ok(None)`
-rather than blocking for a lease. An allocation is reused only after all
-owners have released it, and each checkout exposes zeroed bytes.
-The default profile remains `no_std`; the pool feature uses `std` synchronization.
 
 ## 🛠️ Development
 

@@ -299,4 +299,10 @@ rather than silently overriding established contracts.
 
 ### Domain-local capability providers
 
-Every domain defines only the Capability flags needed by its own kernels or provider ports. Platform owns the typed contract and backend reports observed usable capabilities. Materia exports memory/bitmap CPU capabilities. Async maps only its required intersection by named flags and observes its own runtime-specific capabilities. SDK alone aggregates all enabled domain providers without changing their public type identities. No new hardware crate, reverse edge, duplicated CPU probe for inherited flags, or unrelated capabilities in intermediate libraries. Select measured kernels outside hot paths; synthetic flags never authorize unsafe instructions.
+Every domain defines only the capability flags its own kernels or provider
+ports need. Native backends export trusted CPU/OS observations; consumers
+map their required intersection by named flags instead of sharing raw masks
+or repeating detection. SDK alone composes enabled domain providers. No
+shared hardware crate, reverse dependency or unrelated capabilities in
+intermediate libraries. Availability is not performance policy; choose
+measured kernels and never authorize unsafe instructions with synthetic flags.
