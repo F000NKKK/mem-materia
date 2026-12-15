@@ -194,3 +194,11 @@ capability pattern; shared architecture does not imply shared type identity.
 Only memory and bitmap-kernel capabilities are modeled here. AES, CRC and
 other unrelated protocol instructions are intentionally absent. Flag values
 are domain-local; consumers map by named capability, not integer casts.
+
+The runtime-dispatch pool constructor accepts a disabled capability mask.
+It only subtracts from the trusted process snapshot; it never enables a
+kernel from caller-provided flags. batch_capability reports the separately
+selected kernel, not all available CPU instructions. The policy is fixed
+for the pool lifetime, including all cloned handles. An explicitly compiled
+target-feature remains a binary-wide CPU requirement. A forced portable
+kernel is useful for same-binary comparison and conservative policy.

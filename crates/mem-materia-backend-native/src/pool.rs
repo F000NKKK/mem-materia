@@ -178,6 +178,44 @@ impl AlignedPool {
     /// The stride includes alignment padding. No payload allocation is
     /// performed by successful checkout or release.
     pub fn new(layout: Layout, capacity: usize) -> Result<Self, PoolError> {
+        #[cfg(feature = "runtime-dispatch")]
+        {
+            Self::new_with_disabled(layout, capacity, crate::hardware::Capability::NONE)
+        }
+        #[cfg(not(feature = "runtime-dispatch"))]
+        {
+            Self::build(layout, capacity)
+        }
+    }
+
+    /// Constructs a pool with selected optional hardware paths disabled.
+    ///
+    /// The mask can only remove detected capabilities, never enable an
+    /// unsupported instruction. This policy does not alter instruction
+    /// requirements explicitly enabled when compiling the whole binary.
+    #[cfg(feature = "runtime-dispatch")]
+    pub fn new_with_disabled(
+        layout: Layout,
+        capacity: usize,
+        disabled: crate::hardware::Capability,
+    ) -> Result<Self, PoolError> {
+        Self::build(layout, capacity, dispatch::Selector::detect(disabled))
+    }
+
+    /// Reports the optional capability selected for batch reservation.
+    ///
+    /// NONE means no separately dispatched hardware kernel. It does not
+    /// describe every instruction the compiler may emit for this target.
+    #[cfg(feature = "runtime-dispatch")]
+    pub fn batch_capability(&self) -> crate::hardware::Capability {
+        self.0.selector.required()
+    }
+
+    fn build(
+        layout: Layout,
+        capacity: usize,
+        #[cfg(feature = "runtime-dispatch")] selector: dispatch::Selector,
+    ) -> Result<Self, PoolError> {
         let stride = layout.pad_to_align().size();
         let size = stride
             .checked_mul(capacity)
@@ -205,7 +243,7 @@ impl AlignedPool {
             capacity,
             occupied,
             #[cfg(feature = "runtime-dispatch")]
-            selector: dispatch::Selector::detect(),
+            selector,
         })))
     }
 

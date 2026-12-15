@@ -1,36 +1,58 @@
 //! Select the slot-selection kernel once, outside the acquisition loop.
 
 use super::bits;
+use mem_materia_platform::Capability;
 
 type Kernel = unsafe fn(usize, usize) -> usize;
 
 #[derive(Clone, Copy)]
-pub(super) struct Selector(Kernel);
+pub(super) struct Selector {
+    kernel: Kernel,
+    required: Capability,
+}
 
 impl Selector {
-    pub(super) fn detect() -> Self {
+    pub(super) fn detect(disabled: Capability) -> Self {
+        let fallback = Self {
+            kernel: if disabled.contains(Capability::BMI2) {
+                bits::portable
+            } else {
+                bits::select
+            },
+            required: Capability::NONE,
+        };
         #[cfg(all(target_arch = "x86_64", not(miri)))]
         {
-            use mem_materia_platform::hardware::{Candidate, Capability, select};
+            use mem_materia_platform::hardware::{Candidate, select};
 
-            let candidates = [Candidate::new(Capability::BMI2, pdep as Kernel)];
-            Self(select(
-                crate::hardware::features(),
+            let candidates = [Candidate::new(
+                Capability::BMI2,
+                Self {
+                    kernel: pdep,
+                    required: Capability::BMI2,
+                },
+            )];
+            select(
+                crate::hardware::features().without(disabled),
                 &candidates,
-                bits::select as Kernel,
-            ))
+                fallback,
+            )
         }
         #[cfg(not(all(target_arch = "x86_64", not(miri))))]
         {
-            Self(bits::select)
+            fallback
         }
+    }
+
+    pub(super) fn required(&self) -> Capability {
+        self.required
     }
 
     #[inline]
     pub(super) fn select(&self, free: usize, limit: usize) -> usize {
         // SAFETY: the private constructor selects the specialized kernel
         // only after trusted CPU/OS detection. The fallback is safe Rust.
-        unsafe { (self.0)(free, limit) }
+        unsafe { (self.kernel)(free, limit) }
     }
 }
 
@@ -46,14 +68,19 @@ mod tests {
 
     #[test]
     fn detected_kernel_matches_reference_for_machine_word_masks() {
-        let selected = Selector::detect();
+        let selected = Selector::detect(Capability::NONE);
+        let portable = Selector::detect(Capability::BMI2);
+        assert_eq!(portable.required(), Capability::NONE);
+        assert!(crate::hardware::features().contains(selected.required()));
         let mut state = 0x9e37_79b9_usize;
         for _ in 0..4096 {
             state ^= state.wrapping_shl(13);
             state ^= state.wrapping_shr(7);
             state ^= state.wrapping_shl(17);
             for limit in [0, 1, 4, 8, 16, 32, usize::BITS as usize, usize::MAX] {
-                assert_eq!(selected.select(state, limit), bits::select(state, limit));
+                let expected = bits::portable(state, limit);
+                assert_eq!(selected.select(state, limit), expected);
+                assert_eq!(portable.select(state, limit), expected);
             }
         }
     }

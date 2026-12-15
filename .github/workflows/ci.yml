@@ -52,4 +52,5 @@ jobs:
       - run: cargo miri test -p mem-materia-backend-native --test pool_group
       - run: cargo miri test -p mem-materia-backend-native --lib pool::zero::tests
       - run: cargo miri test -p mem-materia-backend-native --lib pool::bits::tests
+      - run: cargo miri test -p mem-materia-backend-native --features runtime-dispatch --lib pool::dispatch::tests
       - run: cargo miri test -p mem-materia --features native --test pool_ownership
