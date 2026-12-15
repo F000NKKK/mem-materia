@@ -1,0 +1,72 @@
+name: Slab bulk zero paired benchmark
+on:
+  push:
+    branches: [perf/slab-bulk-zero]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test -p mem-materia-backend-native
+      - run: cargo test -p mem-materia --features native --test pool_ownership
+      - name: Build identical workloads and collect assembly
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bench-results "$RUNNER_TEMP/zero-bin"
+          { git rev-parse HEAD; rustc -Vv; uname -a; lscpu; } > bench-results/environment.txt
+          git worktree add --detach "$RUNNER_TEMP/zero-baseline" caefc4261154f21c60a4e1fbf9d1da811788b741
+          cp crates/mem-materia-backend-native/examples/pool_zero_bench.rs "$RUNNER_TEMP/zero-baseline/crates/mem-materia-backend-native/examples/pool_zero_bench.rs"
+          cmp Cargo.toml "$RUNNER_TEMP/zero-baseline/Cargo.toml"
+          (cd "$RUNNER_TEMP/zero-baseline" && cargo build --release -p mem-materia-backend-native --example pool_zero_bench)
+          cp "$RUNNER_TEMP/zero-baseline/target/release/examples/pool_zero_bench" "$RUNNER_TEMP/zero-bin/baseline"
+          cargo build --release -p mem-materia-backend-native --example pool_zero_bench
+          cp target/release/examples/pool_zero_bench "$RUNNER_TEMP/zero-bin/candidate"
+          for variant in baseline candidate; do
+            objdump -d -C "$RUNNER_TEMP/zero-bin/$variant" > "bench-results/$variant.asm"
+            grep -nE 'memset|rep stos|v?movdqu|v?movups|v?pxor' "bench-results/$variant.asm" > "bench-results/$variant-instructions.txt" || true
+          done
+      - name: Seven alternating runs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in {1..7}; do
+            if (( i % 2 )); then variants=(baseline candidate); else variants=(candidate baseline); fi
+            for variant in "${variants[@]}"; do
+              "$RUNNER_TEMP/zero-bin/$variant" > "bench-results/$variant-$i.csv"
+            done
+          done
+          python3 - <<'PY'
+          import csv
+          import statistics
+          from pathlib import Path
+          folder = Path('bench-results')
+          data = {}
+          for variant in ('baseline', 'candidate'):
+              for i in range(1, 8):
+                  with (folder / f'{variant}-{i}.csv').open() as source:
+                      for row in csv.DictReader(source):
+                          key = variant, row['case'], int(row['bytes']), int(row['width'])
+                          data.setdefault(key, []).append(float(row['median_ns_per_op']))
+          keys = sorted({key[1:] for key in data})
+          with (folder / 'summary.csv').open('w') as output:
+              writer = csv.writer(output)
+              writer.writerow(['case', 'bytes', 'width', 'baseline_ns', 'candidate_ns', 'speedup'])
+              for case, size, width in keys:
+                  a, b = [data[(variant, case, size, width)] for variant in ('baseline', 'candidate')]
+                  assert len(a) == len(b) == 7
+                  x, y = statistics.median(a), statistics.median(b)
+                  writer.writerow([case, size, width, f'{x:.3f}', f'{y:.3f}', f'{x/y:.3f}'])
+          print((folder / 'summary.csv').read_text())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: slab-bulk-zero
+          path: bench-results/
