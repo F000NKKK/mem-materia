@@ -182,8 +182,12 @@ impl<B: AsRef<[u8]>> Segment<B> {
     }
 
     /// Visible byte length.
+    #[inline]
     pub fn len(&self) -> usize {
-        self.as_ref().len()
+        match self {
+            Self::Owned(buffer) => buffer.len(),
+            Self::Shared(buffer) => buffer.len(),
+        }
     }
 
     /// Whether the segment contains no visible bytes.
@@ -246,6 +250,32 @@ mod tests {
         let (owner, range) = suffix.try_unshare().unwrap().into_parts();
         assert_eq!(owner.as_ptr(), ptr);
         assert_eq!(range, 3..5);
+    }
+
+    #[test]
+    fn segment_length_uses_range_metadata_without_accessing_owner() {
+        #[derive(Debug)]
+        struct Storage<'a>(&'a core::cell::Cell<usize>, [u8; 4]);
+
+        impl AsRef<[u8]> for Storage<'_> {
+            fn as_ref(&self) -> &[u8] {
+                self.0.set(self.0.get() + 1);
+                &self.1
+            }
+        }
+
+        let reads = core::cell::Cell::new(0);
+        let mut segment = Segment::new(Storage(&reads, [1, 2, 3, 4]));
+        assert_eq!(reads.get(), 1);
+        assert_eq!(segment.len(), 4);
+        segment.discard_prefix(1);
+        assert_eq!(segment.len(), 3);
+        let (prefix, suffix) = segment.split_interior(1);
+        assert_eq!(prefix.len(), 1);
+        assert_eq!(suffix.len(), 2);
+        assert!(!suffix.is_empty());
+        assert_eq!(reads.get(), 1);
+        assert_eq!(suffix.as_ref(), &[3, 4]);
     }
 
     #[test]

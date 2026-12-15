@@ -43,17 +43,24 @@ impl<B: AsRef<[u8]>> BufferChain<B> {
 
     /// Adds a segment, returning ownership unchanged on limit failure.
     /// Empty segments are released immediately.
+    #[inline]
     pub fn push(&mut self, segment: Segment<B>) -> Result<(), Segment<B>> {
         let len = segment.len();
         if len == 0 {
             return Ok(());
         }
-        if len > self.max_bytes - self.len || self.segment_count() >= self.max_segments {
+        if len > self.max_bytes - self.len {
             return Err(segment);
         }
         if self.head.is_none() {
+            if self.max_segments == 0 {
+                return Err(segment);
+            }
             self.head = Some(segment);
         } else {
+            if self.tail.len() >= self.max_segments - 1 {
+                return Err(segment);
+            }
             self.tail.push_back(segment);
         }
         self.len += len;
@@ -61,10 +68,13 @@ impl<B: AsRef<[u8]>> BufferChain<B> {
     }
 
     /// Removes a complete leading segment, moving its owner.
+    #[inline]
     pub fn pop(&mut self) -> Option<Segment<B>> {
         let segment = self.head.take()?;
-        self.head = self.tail.pop_front();
         self.len -= segment.len();
+        if self.len != 0 {
+            self.head = self.tail.pop_front();
+        }
         Some(segment)
     }
 
@@ -84,6 +94,7 @@ impl<B: AsRef<[u8]>> BufferChain<B> {
     }
 
     /// Moves a complete leading segment, equivalent to `pop`.
+    #[inline]
     pub fn pop_front(&mut self) -> Option<Segment<B>> {
         self.pop()
     }
@@ -315,6 +326,33 @@ mod tests {
         assert_eq!(all.tail.capacity(), 0);
         assert!(matches!(all.pop(), Some(Segment::Owned(_))));
         assert!(chain.is_empty());
+    }
+
+    #[test]
+    fn inline_fast_path_preserves_limits_and_reuses_reserved_tail() {
+        let mut disabled = BufferChain::new(8, 0);
+        assert!(disabled.push(Segment::new(vec![])).is_ok());
+        assert!(disabled.push(Segment::new(vec![1])).is_err());
+        assert!(disabled.pop().is_none());
+
+        let mut chain = BufferChain::new(2, 2);
+        chain.push(Segment::new(vec![1])).unwrap();
+        chain.push(Segment::new(vec![2])).unwrap();
+        assert_eq!(chain.pop().unwrap().as_ref(), &[1]);
+        assert_eq!(chain.pop().unwrap().as_ref(), &[2]);
+        let capacity = chain.tail.capacity();
+        assert!(capacity > 0);
+        chain.push(Segment::new(vec![3, 4])).unwrap();
+        assert!(chain.push(Segment::new(vec![5])).is_err());
+        assert_eq!(chain.pop().unwrap().as_ref(), &[3, 4]);
+        assert!(chain.pop().is_none());
+        assert_eq!(chain.tail.capacity(), capacity);
+
+        let mut limited = BufferChain::new(8, 1);
+        limited.push(Segment::new(vec![1])).unwrap();
+        assert!(limited.push(Segment::new(vec![2])).is_err());
+        assert_eq!(limited.pop().unwrap().as_ref(), &[1]);
+        assert_eq!(limited.tail.capacity(), 0);
     }
 
     #[test]
