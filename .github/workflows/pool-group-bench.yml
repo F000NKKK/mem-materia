@@ -1,0 +1,50 @@
+name: Slab group release benchmark
+on:
+  push:
+    branches: [perf/slab-group-release]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test -p mem-materia-backend-native
+      - run: cargo test -p mem-materia --features native --test pool_ownership
+      - name: Compare independent and group reclamation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bench-results
+          { git rev-parse HEAD; rustc -Vv; uname -a; lscpu; } > bench-results/environment.txt
+          cargo build --release -p mem-materia-backend-native --example pool_group_bench
+          for i in {1..7}; do
+            target/release/examples/pool_group_bench > "bench-results/run-$i.csv"
+          done
+          python3 - <<'PY'
+          import csv
+          import statistics
+          from pathlib import Path
+          folder = Path('bench-results')
+          data = {}
+          for i in range(1, 8):
+              with (folder / f'run-{i}.csv').open() as source:
+                  for row in csv.DictReader(source):
+                      key = int(row['bytes']), int(row['width'])
+                      data.setdefault(key, []).append(row)
+          with (folder / 'summary.csv').open('w') as output:
+              writer = csv.writer(output)
+              writer.writerow(['bytes', 'width', 'batch_ns', 'group_ns', 'speedup'])
+              for (size, width), rows in sorted(data.items()):
+                  assert len(rows) == 7
+                  a, b = [statistics.median(float(row[k]) for row in rows) for k in ('batch_ns', 'group_ns')]
+                  writer.writerow([size, width, f'{a:.3f}', f'{b:.3f}', f'{a/b:.3f}'])
+          print((folder / 'summary.csv').read_text())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: slab-group-release
+          path: bench-results/
