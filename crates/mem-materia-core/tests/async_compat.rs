@@ -77,3 +77,34 @@ fn copying_range_from_shared_prefix_preserves_the_next_visible_byte() {
     assert_eq!(cursor.remaining(), 0);
     assert_eq!(chain.cursor().chunk(), b"Z");
 }
+
+#[test]
+fn cursor_keeps_logical_order_after_removing_and_refilling_front_segments() {
+    let mut buffer = SegmentedBuffer::new(32, 5);
+    for chunk in [
+        &b"ab"[..],
+        &b"cde"[..],
+        &b"fg"[..],
+        &b"hij"[..],
+        &b"klm"[..],
+    ] {
+        buffer.push(BufferSegment::new(chunk)).unwrap();
+    }
+    for expected in [&b"ab"[..], &b"cde"[..], &b"fg"[..]] {
+        assert_eq!(buffer.pop_front().unwrap().as_ref(), expected);
+    }
+    for chunk in [&b"nop"[..], &b"qr"[..], &b"stuv"[..]] {
+        buffer.push(BufferSegment::new(chunk)).unwrap();
+    }
+    let mut cursor = buffer.cursor();
+    cursor.advance(4).unwrap();
+    assert_eq!(cursor.chunk(), b"lm");
+    let mut output = [0; 6];
+    cursor.read_exact_into(&mut output).unwrap();
+    assert_eq!(&output, b"lmnopq");
+    assert_eq!(cursor.chunk(), b"r");
+    assert_eq!(cursor.read_array::<4>(), Some(*b"rstu"));
+    assert_eq!(cursor.remaining(), 1);
+    assert_eq!(cursor.read_u8(), Some(b'v'));
+    assert!(cursor.chunk().is_empty());
+}
