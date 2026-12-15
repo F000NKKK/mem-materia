@@ -3,7 +3,7 @@
 use core::alloc::Layout;
 use mem_materia::{
     BufferChain, Segment,
-    native::{SlabPool, PoolError},
+    native::{PoolError, SlabPool},
 };
 
 #[test]

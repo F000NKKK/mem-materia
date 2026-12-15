@@ -6,7 +6,7 @@ use std::{
     time::Instant,
 };
 
-use mem_materia_backend_native::{SlabPool, GlobalHeap};
+use mem_materia_backend_native::{GlobalHeap, SlabPool};
 use mem_materia_platform::StorageProvider;
 
 struct Counting;

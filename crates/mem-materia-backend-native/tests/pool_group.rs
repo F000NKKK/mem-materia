@@ -4,7 +4,7 @@ use std::{
     sync::{Barrier, Mutex},
 };
 
-use mem_materia_backend_native::{SlabPool, PoolError};
+use mem_materia_backend_native::{PoolError, SlabPool};
 
 #[test]
 fn group_chunks_are_disjoint_aligned_and_reusable() {
@@ -13,8 +13,7 @@ fn group_chunks_are_disjoint_aligned_and_reusable() {
         for size in [0, 1, 17, 512] {
             for align in [1, 64, 4096] {
                 let pool =
-                    SlabPool::new(Layout::from_size_align(size, align).unwrap(), capacity)
-                        .unwrap();
+                    SlabPool::new(Layout::from_size_align(size, align).unwrap(), capacity).unwrap();
                 let mut empty = pool.try_borrow_group(0).unwrap();
                 assert!(empty.is_empty());
                 assert_eq!(empty.chunks_mut().count(), 0);

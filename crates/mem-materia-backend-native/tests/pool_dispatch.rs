@@ -2,7 +2,7 @@
 
 use core::alloc::Layout;
 use mem_materia_backend_native::{
-    SlabPool, PoolError,
+    PoolError, SlabPool,
     hardware::{Capability, features},
 };
 

@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Barrier, Mutex},
 };
 
-use mem_materia_backend_native::{SlabPool, PoolError};
+use mem_materia_backend_native::{PoolError, SlabPool};
 use mem_materia_platform::StorageProvider;
 
 #[test]

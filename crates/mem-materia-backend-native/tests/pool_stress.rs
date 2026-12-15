@@ -1,6 +1,6 @@
 use std::{alloc::Layout, thread};
 
-use mem_materia_backend_native::{SlabPool, PoolError};
+use mem_materia_backend_native::{PoolError, SlabPool};
 
 #[test]
 fn mixed_lease_lifetimes_reclaim_all_capacity_after_parallel_churn() {

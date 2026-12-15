@@ -4,7 +4,7 @@ use std::{
     sync::{Barrier, Mutex},
 };
 
-use mem_materia_backend_native::{SlabPool, PoolError};
+use mem_materia_backend_native::{PoolError, SlabPool};
 
 #[test]
 fn batch_limits_and_partial_word_boundaries() {

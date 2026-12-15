@@ -1,7 +1,7 @@
 //! Compare grouped reclamation against independent batch lease drops.
 use std::{alloc::Layout, hint::black_box, time::Instant};
 
-use mem_materia_backend_native::{SlabPool, BorrowedPoolLease};
+use mem_materia_backend_native::{BorrowedPoolLease, SlabPool};
 
 const COUNT: usize = 65_536;
 

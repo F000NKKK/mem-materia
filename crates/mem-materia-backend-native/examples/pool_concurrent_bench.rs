@@ -2,7 +2,7 @@
 
 use std::{alloc::Layout, hint::black_box, sync::Barrier, thread, time::Instant};
 
-use mem_materia_backend_native::{SlabPool, PoolError};
+use mem_materia_backend_native::{PoolError, SlabPool};
 
 const PER_WORKER: usize = 32_768;
 
