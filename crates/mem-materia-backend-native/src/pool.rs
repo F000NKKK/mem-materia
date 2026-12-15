@@ -277,6 +277,24 @@ impl AlignedPool {
         self.batch_from(self.0.preferred_word(preferred_slot)?, limit)
     }
 
+    /// Borrows a group of slots that are initialized and released together.
+    ///
+    /// The group contains at most limit slots from one bitmap word. Its
+    /// chunks borrow the group and cannot outlive it. Zero limit is valid.
+    pub fn try_borrow_group(&self, limit: usize) -> Result<BorrowedGroup<'_>, PoolError> {
+        self.try_borrow_batch(limit).map(BorrowedBatch::into_group)
+    }
+
+    /// Borrows a group, starting the search at the preferred slot's word.
+    pub fn try_borrow_group_near(
+        &self,
+        preferred_slot: usize,
+        limit: usize,
+    ) -> Result<BorrowedGroup<'_>, PoolError> {
+        self.try_borrow_batch_near(preferred_slot, limit)
+            .map(BorrowedBatch::into_group)
+    }
+
     fn batch_from(&self, start: usize, limit: usize) -> Result<BorrowedBatch<'_>, PoolError> {
         let (word, remaining) = if limit == 0 {
             (0, 0)
@@ -441,6 +459,26 @@ pub struct BorrowedBatch<'a> {
     remaining: usize,
 }
 
+impl<'a> BorrowedBatch<'a> {
+    /// Initializes and transfers all unconsumed slots to one group owner.
+    ///
+    /// Previously yielded leases remain independent. The group returns
+    /// its entire mask in one atomic operation when dropped.
+    pub fn into_group(mut self) -> BorrowedGroup<'a> {
+        let group = BorrowedGroup {
+            pool: self.pool,
+            word: self.word,
+            mask: core::mem::take(&mut self.remaining),
+        };
+        for index in group.indices() {
+            // SAFETY: the group has exclusive ownership of all these slots,
+            // and none of their bytes has been exposed yet.
+            unsafe { group.pool.0.zero_slot(index) };
+        }
+        group
+    }
+}
+
 impl<'a> Iterator for BorrowedBatch<'a> {
     type Item = BorrowedPoolLease<'a>;
 
@@ -475,6 +513,95 @@ impl Drop for BorrowedBatch<'_> {
     fn drop(&mut self) {
         if self.remaining != 0 {
             self.pool.0.release_mask(self.word, self.remaining);
+        }
+    }
+}
+
+/// A group of initialized slots that share one reservation lifetime.
+///
+/// Chunk references cannot outlive the group. Dropping the group releases
+/// every reserved slot with one atomic mask update, without cloning Arc.
+#[derive(Debug)]
+pub struct BorrowedGroup<'a> {
+    pool: &'a AlignedPool,
+    word: usize,
+    mask: usize,
+}
+
+struct SlotIndices {
+    base: usize,
+    remaining: usize,
+}
+
+impl Iterator for SlotIndices {
+    type Item = usize;
+
+    fn next(&mut self) -> Option<usize> {
+        if self.remaining == 0 {
+            return None;
+        }
+        let bit = self.remaining.trailing_zeros() as usize;
+        self.remaining &= self.remaining - 1;
+        Some(self.base + bit)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let count = self.remaining.count_ones() as usize;
+        (count, Some(count))
+    }
+}
+
+impl ExactSizeIterator for SlotIndices {}
+impl core::iter::FusedIterator for SlotIndices {}
+
+impl BorrowedGroup<'_> {
+    fn indices(&self) -> SlotIndices {
+        SlotIndices {
+            base: self.word * BITS,
+            remaining: self.mask,
+        }
+    }
+
+    /// Number of initialized slots owned by this group.
+    pub fn len(&self) -> usize {
+        self.mask.count_ones() as usize
+    }
+
+    /// Whether the group owns no slots.
+    pub fn is_empty(&self) -> bool {
+        self.mask == 0
+    }
+
+    /// Borrows initialized chunks in ascending slot order.
+    pub fn chunks(&self) -> impl ExactSizeIterator<Item = &[u8]> + core::iter::FusedIterator + '_ {
+        let inner = &self.pool.0;
+        self.indices().map(move |index| {
+            // SAFETY: every index belongs to this live initialized group.
+            unsafe { inner.slot_ref(index) }
+        })
+    }
+
+    /// Mutably borrows disjoint initialized chunks in ascending slot order.
+    ///
+    /// Multiple yielded chunks may be used simultaneously. The group
+    /// remains exclusively borrowed until all those references expire.
+    pub fn chunks_mut(
+        &mut self,
+    ) -> impl ExactSizeIterator<Item = &mut [u8]> + core::iter::FusedIterator + '_ {
+        let inner = &self.pool.0;
+        self.indices().map(move |index| {
+            // SAFETY: the iterator consumes each reserved bit once, and
+            // nonempty slots are disjoint. The exclusive group borrow
+            // prevents another iterator or release while slices are live.
+            unsafe { slice::from_raw_parts_mut(inner.pointer(index), inner.layout.size()) }
+        })
+    }
+}
+
+impl Drop for BorrowedGroup<'_> {
+    fn drop(&mut self) {
+        if self.mask != 0 {
+            self.pool.0.release_mask(self.word, self.mask);
         }
     }
 }

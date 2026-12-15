@@ -123,3 +123,13 @@ Unconsumed reservations are released with one release RMW on drop. Yielded
 leases can outlive the iterator and return their bits independently, or
 transfer ownership to PoolLease. No temporary allocation or payload copy.
 The iterator may reserve capacity that it has not yet exposed to callers.
+
+## Group-owned slab reservations
+
+BorrowedGroup owns a single reserved word mask and exposes initialized
+chunks borrowed from the group. The mutable iterator consumes each bit
+once and never forms a whole-slab slice. Multiple nonempty returned chunks
+are disjoint. No chunk can outlive the group. Dropping it returns the entire
+mask with a single Release RMW. A partially consumed BorrowedBatch can
+transfer its remaining mask into a group; yielded leases are unaffected.
+This path is intended for buffers with a common reclamation lifetime.
