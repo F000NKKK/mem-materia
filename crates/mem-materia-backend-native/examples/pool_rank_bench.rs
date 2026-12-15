@@ -26,7 +26,7 @@ fn main() {
         for (case, available) in [
             ("dense", usize::MAX),
             ("alternating", usize::MAX / 3),
-            ("mixed", usize::MAX / 5 | 1 << (bits - 1)),
+            ("mixed", (usize::MAX / 5) | (1 << (bits - 1))),
         ] {
             let all: Vec<_> = (0..bits).map(|_| pool.try_borrow().unwrap()).collect();
             let guards: Vec<_> = all

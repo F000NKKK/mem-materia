@@ -36,7 +36,7 @@ mod bench {
             for (case, available) in [
                 ("dense", usize::MAX),
                 ("alternating", usize::MAX / 3),
-                ("mixed", usize::MAX / 5 | 1 << (bits - 1)),
+                ("mixed", (usize::MAX / 5) | (1 << (bits - 1))),
             ] {
                 let pools = [&portable, &auto];
                 let guards = pools.map(|pool| {
