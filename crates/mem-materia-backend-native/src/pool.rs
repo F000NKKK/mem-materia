@@ -88,6 +88,40 @@ impl Inner {
         None
     }
 
+    // Reserve up to limit bits from one word with a single successful CAS.
+    fn claim_batch(&self, start: usize, limit: usize) -> Option<(usize, usize)> {
+        let words = self.occupied.iter().enumerate();
+        for (index, word) in words.clone().skip(start).chain(words.take(start)) {
+            let word = &word.0;
+            let mut used = word.load(Ordering::Relaxed);
+            loop {
+                let free = !used;
+                if free == 0 {
+                    break;
+                }
+                let selected = if free.count_ones() as usize <= limit {
+                    free
+                } else {
+                    let mut remaining = free;
+                    for _ in 0..limit {
+                        remaining &= remaining - 1;
+                    }
+                    free ^ remaining
+                };
+                match word.compare_exchange_weak(
+                    used,
+                    used | selected,
+                    Ordering::Acquire,
+                    Ordering::Relaxed,
+                ) {
+                    Ok(_) => return Some((index, selected)),
+                    Err(actual) => used = actual,
+                }
+            }
+        }
+        None
+    }
+
     fn preferred_word(&self, preferred_slot: usize) -> Result<usize, PoolError> {
         if self.capacity == 0 {
             return Err(PoolError::Exhausted);
@@ -110,10 +144,12 @@ impl Inner {
 
     fn release(&self, index: usize) {
         let bit = 1 << (index % BITS);
-        let previous = self.occupied[index / BITS]
-            .0
-            .fetch_and(!bit, Ordering::Release);
-        debug_assert_ne!(previous & bit, 0, "lease released twice");
+        self.release_mask(index / BITS, bit);
+    }
+
+    fn release_mask(&self, word: usize, mask: usize) {
+        let previous = self.occupied[word].0.fetch_and(!mask, Ordering::Release);
+        debug_assert_eq!(previous & mask, mask, "lease released twice");
     }
 }
 
@@ -214,11 +250,44 @@ impl AlignedPool {
     /// Borrows a slot starting at the bitmap word containing the hint.
     ///
     /// Like try_acquire_near, this is a search hint, not a reservation.
-    pub fn try_borrow_near(
+    pub fn try_borrow_near(&self, preferred_slot: usize) -> Result<BorrowedPoolLease<'_>, PoolError> {
+        self.borrow_from(self.0.preferred_word(preferred_slot)?)
+    }
+
+    /// Reserves up to limit slots in a single bitmap word.
+    ///
+    /// The actual batch may be smaller than requested. Zero limit returns
+    /// an empty batch even for an empty pool. Slots are zeroed as yielded,
+    /// and unused reservations are returned together when the batch drops.
+    pub fn try_borrow_batch(&self, limit: usize) -> Result<BorrowedBatch<'_>, PoolError> {
+        self.batch_from(0, limit)
+    }
+
+    /// Reserves a batch starting at the word containing the preferred slot.
+    ///
+    /// The search wraps across the entire pool; one batch never spans words.
+    pub fn try_borrow_batch_near(
         &self,
         preferred_slot: usize,
-    ) -> Result<BorrowedPoolLease<'_>, PoolError> {
-        self.borrow_from(self.0.preferred_word(preferred_slot)?)
+        limit: usize,
+    ) -> Result<BorrowedBatch<'_>, PoolError> {
+        if limit == 0 {
+            return self.batch_from(0, 0);
+        }
+        self.batch_from(self.0.preferred_word(preferred_slot)?, limit)
+    }
+
+    fn batch_from(&self, start: usize, limit: usize) -> Result<BorrowedBatch<'_>, PoolError> {
+        let (word, remaining) = if limit == 0 {
+            (0, 0)
+        } else {
+            self.0.claim_batch(start, limit).ok_or(PoolError::Exhausted)?
+        };
+        Ok(BorrowedBatch {
+            pool: self,
+            word,
+            remaining,
+        })
     }
 
     #[inline]
@@ -302,7 +371,6 @@ impl Drop for PoolLease {
     }
 }
 
-
 /// Exclusive slot ownership borrowed from an existing pool handle.
 ///
 /// Acquiring and dropping this lease do not touch the Arc strong count.
@@ -359,6 +427,55 @@ impl BorrowedPoolLease<'_> {
         // The owned lease now releases the bit instead of the borrowed one.
         core::mem::forget(self);
         owned
+    }
+}
+
+/// An allocation-free iterator over a reserved group of exclusive slots.
+///
+/// Yielded leases are independent of the batch and may be promoted to owned
+/// leases. Dropping this iterator releases only its unconsumed reservations.
+#[derive(Debug)]
+pub struct BorrowedBatch<'a> {
+    pool: &'a AlignedPool,
+    word: usize,
+    remaining: usize,
+}
+
+impl<'a> Iterator for BorrowedBatch<'a> {
+    type Item = BorrowedPoolLease<'a>;
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.remaining == 0 {
+            return None;
+        }
+        let bit = self.remaining.trailing_zeros() as usize;
+        self.remaining &= self.remaining - 1;
+        let index = self.word * BITS + bit;
+        let lease = BorrowedPoolLease {
+            pool: self.pool,
+            index,
+        };
+        // SAFETY: this bit was reserved by the batch and is now exclusively
+        // owned by the returned lease. No bytes have been exposed yet.
+        unsafe { self.pool.0.zero_slot(index) };
+        Some(lease)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let count = self.remaining.count_ones() as usize;
+        (count, Some(count))
+    }
+}
+
+impl ExactSizeIterator for BorrowedBatch<'_> {}
+impl core::iter::FusedIterator for BorrowedBatch<'_> {}
+
+impl Drop for BorrowedBatch<'_> {
+    fn drop(&mut self) {
+        if self.remaining != 0 {
+            self.pool.0.release_mask(self.word, self.remaining);
+        }
     }
 }
 

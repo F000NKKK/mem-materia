@@ -112,3 +112,14 @@ on checkout or drop. The same occupancy bits govern both lease kinds.
 into_owned transfers the slot without release or zeroing, cloning the Arc
 once. The borrow lifetime bounds use in shared BufferChain views and scoped
 threads. StorageProvider continues to return independently owned PoolLease.
+
+## Batch slot reservation
+
+BorrowedBatch reserves a nonempty subset of one bitmap word with a single
+successful acquire CAS. A request is an upper bound, not an exact count;
+zero limit yields an empty iterator. Each next transfers one reserved bit
+into an independent BorrowedPoolLease and initializes its visible bytes.
+Unconsumed reservations are released with one release RMW on drop. Yielded
+leases can outlive the iterator and return their bits independently, or
+transfer ownership to PoolLease. No temporary allocation or payload copy.
+The iterator may reserve capacity that it has not yet exposed to callers.
