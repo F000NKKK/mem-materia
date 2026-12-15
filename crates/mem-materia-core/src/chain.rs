@@ -1,5 +1,5 @@
-use alloc::collections::VecDeque;
 use crate::{RangeError, Segment};
+use alloc::collections::VecDeque;
 
 /// Bounded logical byte sequence with an inline first segment.
 ///
