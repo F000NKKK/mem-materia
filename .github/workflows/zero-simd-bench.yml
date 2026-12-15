@@ -1,0 +1,50 @@
+name: Slab zero SIMD diagnostic
+on:
+  push:
+    branches: [perf/slab-bulk-zero]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Validate boundaries and compare supported kernels
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p simd-results
+          { git rev-parse HEAD; rustc -Vv; lscpu; } > simd-results/environment.txt
+          cargo build --release -p mem-materia-backend-native --example zero_simd_bench
+          for i in {1..7}; do
+            target/release/examples/zero_simd_bench > "simd-results/run-$i.csv"
+          done
+          objdump -d -C target/release/examples/zero_simd_bench > simd-results/kernels.asm
+          python3 - <<'PY'
+          import csv
+          import statistics
+          from pathlib import Path
+          folder = Path('simd-results')
+          data = {}
+          for i in range(1, 8):
+              with (folder / f'run-{i}.csv').open() as source:
+                  for row in csv.DictReader(source):
+                      key = row['kernel'], int(row['bytes']), int(row['offset'])
+                      data.setdefault(key, []).append(float(row['median_ns_per_op']))
+          with (folder / 'summary.csv').open('w') as output:
+              writer = csv.writer(output)
+              writer.writerow(['kernel', 'bytes', 'offset', 'portable_ns', 'kernel_ns', 'speedup'])
+              for (kernel, size, offset), samples in sorted(data.items()):
+                  assert len(samples) == 7
+                  a = statistics.median(data['portable', size, offset])
+                  b = statistics.median(samples)
+                  writer.writerow([kernel, size, offset, f'{a:.3f}', f'{b:.3f}', f'{a/b:.3f}'])
+          print((folder / 'summary.csv').read_text())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zero-simd-diagnostic
+          path: simd-results/
