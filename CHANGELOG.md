@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to Mem Materia are documented here. All workspace
+packages share a release version.
+
+## [0.1.1] - 2026-12-15
+
+### Added
+
+- Dedicated package READMEs for all four crates with registry and API
+  documentation badges, installation examples, and ownership contracts.
+- Registry and docs.rs links in the English and Russian workspace READMEs.
+- Full-feature docs.rs configuration for the facade and native backend.
+
+### Changed
+
+- Synchronize all workspace package versions and internal dependency
+  requirements to 0.1.1.
+- Document explicit feature selection, the two storage pool policies,
+  and portable default builds. Link each crate to its own API reference.
+
+No memory API or runtime implementation changes compared with 0.1.0.
+
+## [0.1.0] - 2026-12-15
+
+### Added
+
+- Initial registry release of the core, platform, native backend and facade.
+- Portable ownership-aware buffers, shared ranges, segmented chains and
+  cursors with `no_std + alloc`.
+- Initialized aligned storage provider contract and memory-specific CPU
+  capability flags.
+- Native aligned heap storage, bounded fixed-layout slab pools, borrowed,
+  owned, batch and group reservations, and optional CPU dispatch.
+- Optional lazy aligned pool with explicit idle reclamation.
+
+[0.1.1]: https://github.com/F000NKKK/mem-materia/releases/tag/v0.1.1
+[0.1.0]: https://crates.io/crates/mem-materia/0.1.0

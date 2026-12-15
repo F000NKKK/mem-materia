@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Native aligned allocations, bounded slab pools and explicit storage reclamation."
+readme = "README.md"
 
 [features]
 default = []
@@ -14,3 +15,6 @@ aligned-pool = []
 
 [dependencies]
 mem-materia-platform.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true

@@ -15,7 +15,7 @@
 
 🇺🇸 [English](README.md) | 🇷🇺 **Русский**
 
-[Архитектура](ARCHITECTURE.ru.md) • [Исходники](crates/) • [Разработка](#-разработка)
+[Установка](#-установка) • [История изменений](CHANGELOG.md) • [Архитектура](ARCHITECTURE.ru.md) • [Исходники](crates/) • [Разработка](#-разработка)
 
 </div>
 
@@ -54,6 +54,29 @@ assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
 Используйте `input.discard_prefix(n)`, если обработанные байты больше не нужны.
 В отличие от `take_prefix`, операция не создаёт второго владельца при
 частичном удалении сегмента.
+
+## 📦 Установка
+
+Версия `0.1.1` — обновление документации и метаданных пакетов линии 0.1.
+Все четыре крейта имеют собственные README и согласованные версии
+зависимостей. API памяти и поведение не изменились относительно 0.1.0.
+Подробнее — в [CHANGELOG.md](CHANGELOG.md).
+
+```toml
+[dependencies]
+mem-materia = "0.1.1"
+# Для slab-пула:
+# mem-materia = { version = "0.1.1", features = ["native"] }
+# Для CPU dispatch и ленивого пула:
+# mem-materia = { version = "0.1.1", features = ["runtime-dispatch", "aligned-pool"] }
+```
+
+| Крейт | Реестр | Документация |
+| --- | --- | --- |
+| [mem-materia-core](crates/mem-materia-core/README.md) | [crates.io](https://crates.io/crates/mem-materia-core) | [docs.rs](https://docs.rs/mem-materia-core) |
+| [mem-materia-platform](crates/mem-materia-platform/README.md) | [crates.io](https://crates.io/crates/mem-materia-platform) | [docs.rs](https://docs.rs/mem-materia-platform) |
+| [mem-materia-backend-native](crates/mem-materia-backend-native/README.md) | [crates.io](https://crates.io/crates/mem-materia-backend-native) | [docs.rs](https://docs.rs/mem-materia-backend-native) |
+| [mem-materia](crates/mem-materia/README.md) | [crates.io](https://crates.io/crates/mem-materia) | [docs.rs](https://docs.rs/mem-materia) |
 
 ## 🧩 Архитектура
 

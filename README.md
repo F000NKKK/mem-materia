@@ -15,7 +15,7 @@
 
 🇺🇸 **English** | 🇷🇺 [Русский](README.ru.md)
 
-[Architecture](ARCHITECTURE.md) • [Source](crates/) • [Development](#-development)
+[Installation](#-installation) • [Changelog](CHANGELOG.md) • [Architecture](ARCHITECTURE.md) • [Source](crates/) • [Development](#-development)
 
 </div>
 
@@ -60,6 +60,29 @@ assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
 
 Use `input.discard_prefix(n)` when consumed bytes are no longer needed.
 Unlike `take_prefix`, it does not create a second owner for a partial segment.
+
+## 📦 Installation
+
+`0.1.1` is the documentation and packaging update of the 0.1 line.
+All four workspace crates have dedicated package READMEs and versioned
+registry dependencies. The memory API and runtime behavior are unchanged
+from 0.1.0. See the [changelog](CHANGELOG.md).
+
+```toml
+[dependencies]
+mem-materia = "0.1.1"
+# Optional fixed-layout slab storage:
+# mem-materia = { version = "0.1.1", features = ["native"] }
+# Optional runtime CPU dispatch and lazy aligned pool:
+# mem-materia = { version = "0.1.1", features = ["runtime-dispatch", "aligned-pool"] }
+```
+
+| Package | Registry | API reference |
+| --- | --- | --- |
+| [mem-materia-core](crates/mem-materia-core/README.md) | [crates.io](https://crates.io/crates/mem-materia-core) | [docs.rs](https://docs.rs/mem-materia-core) |
+| [mem-materia-platform](crates/mem-materia-platform/README.md) | [crates.io](https://crates.io/crates/mem-materia-platform) | [docs.rs](https://docs.rs/mem-materia-platform) |
+| [mem-materia-backend-native](crates/mem-materia-backend-native/README.md) | [crates.io](https://crates.io/crates/mem-materia-backend-native) | [docs.rs](https://docs.rs/mem-materia-backend-native) |
+| [mem-materia](crates/mem-materia/README.md) | [crates.io](https://crates.io/crates/mem-materia) | [docs.rs](https://docs.rs/mem-materia) |
 
 ## 🧩 Architecture
 

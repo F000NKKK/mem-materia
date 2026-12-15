@@ -1,0 +1,66 @@
+<div align="center">
+
+# 🧱 mem-materia
+
+### Ownership-First Memory Primitives for Rust
+
+[![crates.io](https://img.shields.io/crates/v/mem-materia.svg?cacheSeconds=86400)](https://crates.io/crates/mem-materia)
+[![docs.rs](https://img.shields.io/docsrs/mem-materia?cacheSeconds=86400)](https://docs.rs/mem-materia)
+[![Downloads](https://img.shields.io/crates/d/mem-materia.svg?cacheSeconds=86400)](https://crates.io/crates/mem-materia)
+[![License: MPL 2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](https://github.com/F000NKKK/mem-materia/blob/master/LICENSE)
+[![MSRV](https://img.shields.io/badge/MSRV-1.85-lightgrey.svg)](https://github.com/F000NKKK/mem-materia/blob/master/Cargo.toml)
+
+[Overview](#-overview) • [Features](#-key-features) • [Installation](#-installation) • [Quick Start](#-quick-start) • [Documentation](#-documentation)
+
+</div>
+
+---
+
+## 📖 Overview
+
+Application-facing facade for Mem Materia. Reexports the portable core and platform contracts and exposes native storage only when requested. No networking or async runtime dependency.
+
+## 🌟 Key Features
+
+- Ownership-oriented buffers, byte ranges, bounded chains and cursors.
+- Portable `no_std + alloc` default build.
+- `native`: global heap and bounded `SlabPool` with owned, borrowed and grouped leases.
+- `runtime-dispatch`: optional native CPU capability selection; implies `native`.
+- `aligned-pool`: optional lazy aligned storage with idle reclamation; implies `native`.
+
+## 📦 Installation
+
+```toml
+[dependencies]
+mem-materia = "0.1.1"
+# Optional storage policies:
+# mem-materia = { version = "0.1.1", features = ["native"] }
+# mem-materia = { version = "0.1.1", features = ["runtime-dispatch", "aligned-pool"] }
+```
+
+## 🎓 Quick Start
+
+```rust
+use mem_materia::{BufferChain, Segment};
+
+let mut input = BufferChain::new(1024, 8);
+input.push(Segment::new(b"firstsecond".to_vec())).unwrap();
+let first = input.take_prefix(5).unwrap();
+assert_eq!(first.chunks().next(), Some(b"first".as_slice()));
+assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
+```
+
+## 📜 Contract Notes
+
+Use the default facade for portable ownership. Opt in to native storage for alignment and bounded allocation; choose a slab for fixed preallocated capacity or an aligned pool for individually reclaimable idle blocks. No fallback between pools is implicit.
+
+## 📖 Documentation
+
+- **API reference:** [docs.rs/mem-materia](https://docs.rs/mem-materia)
+- **Architecture:** [ARCHITECTURE.md](https://github.com/F000NKKK/mem-materia/blob/master/ARCHITECTURE.md)
+- **Changelog:** [CHANGELOG.md](https://github.com/F000NKKK/mem-materia/blob/master/CHANGELOG.md)
+- **Project:** [Mem Materia](https://github.com/F000NKKK/mem-materia)
+
+## 📄 License
+
+Licensed under the [Mozilla Public License 2.0](https://github.com/F000NKKK/mem-materia/blob/master/LICENSE).
