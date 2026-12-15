@@ -66,3 +66,7 @@ jobs:
       - run: cargo check --workspace --no-default-features
       - run: cargo test --workspace --all-features
       - run: cargo check --workspace --all-targets --all-features
+      - name: Check explicitly compiled BMI2 profile
+        env:
+          RUSTFLAGS: "-C target-feature=+bmi2"
+        run: cargo check -p mem-materia-backend-native --all-features --all-targets

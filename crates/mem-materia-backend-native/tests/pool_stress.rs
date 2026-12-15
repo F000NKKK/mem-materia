@@ -38,9 +38,11 @@ fn mixed_lease_lifetimes_reclaim_all_capacity_after_parallel_churn() {
                             .iter()
                             .all(|&byte| byte == value.wrapping_add(1))
                     );
-                    assert!(group.chunks().all(|chunk| {
-                        chunk.iter().all(|&byte| byte == value.wrapping_add(2))
-                    }));
+                    assert!(
+                        group.chunks().all(|chunk| {
+                            chunk.iter().all(|&byte| byte == value.wrapping_add(2))
+                        })
+                    );
                     drop(group);
                     drop(independent);
                     drop(retained);
