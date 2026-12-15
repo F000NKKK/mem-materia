@@ -1,0 +1,67 @@
+name: Slab bit selection benchmark
+on:
+  push:
+    branches: [perf/slab-bit-selection]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Portable and BMI2 correctness and performance
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bench-results
+          { git rev-parse HEAD; rustc -Vv; lscpu; } > bench-results/environment.txt
+          cargo test -p mem-materia-backend-native
+          cargo test -p mem-materia --features native --test pool_ownership
+          cargo build --release -p mem-materia-backend-native --example pool_bits_bench
+          for i in {1..7}; do
+            target/release/examples/pool_bits_bench > "bench-results/portable-$i.csv"
+          done
+          if grep -qw bmi2 /proc/cpuinfo; then
+            export RUSTFLAGS="-C target-feature=+bmi1,+bmi2"
+            export CARGO_TARGET_DIR="$RUNNER_TEMP/materia-bmi"
+            cargo test -p mem-materia-backend-native
+            cargo test -p mem-materia --features native --test pool_ownership
+            cargo build --release -p mem-materia-backend-native --example pool_bits_bench
+            for i in {1..7}; do
+              "$CARGO_TARGET_DIR/release/examples/pool_bits_bench" > "bench-results/bmi2-$i.csv"
+            done
+            objdump -d -C "$CARGO_TARGET_DIR/release/examples/pool_bits_bench" > bench-results/bmi2.asm
+            grep -qE '\bpdep\b' bench-results/bmi2.asm
+          else
+            echo "BMI2 unavailable; native path not executed"
+          fi
+          python3 - <<'PY'
+          import csv
+          import statistics
+          from pathlib import Path
+          folder = Path('bench-results')
+          data = {}
+          for variant in ('portable', 'bmi2'):
+              for path in folder.glob(f'{variant}-*.csv'):
+                  with path.open() as source:
+                      for row in csv.DictReader(source):
+                          key = variant, row['case'], int(row['limit'])
+                          data.setdefault(key, []).append(row)
+          with (folder / 'summary.csv').open('w') as output:
+              writer = csv.writer(output)
+              writer.writerow(['build', 'case', 'limit', 'baseline_ns', 'candidate_ns', 'speedup'])
+              for (variant, case, limit), rows in sorted(data.items()):
+                  assert len(rows) == 7
+                  a, b = [statistics.median(float(row[k]) for row in rows) for k in ('baseline_ns', 'candidate_ns')]
+                  writer.writerow([variant, case, limit, f'{a:.3f}', f'{b:.3f}', f'{a/b:.3f}'])
+          print((folder / 'summary.csv').read_text())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: slab-bit-selection
+          path: bench-results/
