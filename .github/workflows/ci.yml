@@ -32,6 +32,7 @@ jobs:
       - run: cargo check --workspace --no-default-features
       - run: cargo test -p mem-materia-backend-native --no-default-features
       - run: cargo test -p mem-materia --features runtime-dispatch
+      - run: cargo test -p mem-materia --features aligned-pool
       - run: cargo test --workspace --all-features
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: Verify the canonical core package
@@ -55,6 +56,7 @@ jobs:
       - run: cargo miri test -p mem-materia-backend-native --lib pool::bits::tests
       - run: cargo miri test -p mem-materia-backend-native --features runtime-dispatch --lib pool::dispatch::tests
       - run: cargo miri test -p mem-materia --features native --test pool_ownership
+      - run: cargo miri test -p mem-materia --features aligned-pool --test aligned_pool
 
   msrv:
     runs-on: ubuntu-latest

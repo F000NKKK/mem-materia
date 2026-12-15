@@ -161,18 +161,18 @@ impl Inner {
 /// the final pool handle or lease is dropped. Acquisition is nonblocking:
 /// a scan can fail under competition and does not guarantee fairness.
 #[derive(Clone)]
-pub struct AlignedPool(Arc<Inner>);
+pub struct SlabPool(Arc<Inner>);
 
-impl fmt::Debug for AlignedPool {
+impl fmt::Debug for SlabPool {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AlignedPool")
+        f.debug_struct("SlabPool")
             .field("layout", &self.0.layout)
             .field("capacity", &self.0.capacity)
             .finish_non_exhaustive()
     }
 }
 
-impl AlignedPool {
+impl SlabPool {
     /// Preallocates exactly the configured number of fixed-layout slots.
     ///
     /// The stride includes alignment padding. No payload allocation is
@@ -380,7 +380,7 @@ impl AlignedPool {
     }
 }
 
-impl StorageProvider for AlignedPool {
+impl StorageProvider for SlabPool {
     type Storage = PoolLease;
     type Error = PoolError;
 
@@ -443,7 +443,7 @@ impl Drop for PoolLease {
 /// Acquiring and dropping this lease do not touch the Arc strong count.
 /// Use an owned PoolLease instead when the buffer must outlive the handle.
 pub struct BorrowedPoolLease<'a> {
-    pool: &'a AlignedPool,
+    pool: &'a SlabPool,
     index: usize,
 }
 
@@ -500,7 +500,7 @@ impl BorrowedPoolLease<'_> {
 /// leases. Dropping this iterator releases only its unconsumed reservations.
 #[derive(Debug)]
 pub struct BorrowedBatch<'a> {
-    pool: &'a AlignedPool,
+    pool: &'a SlabPool,
     word: usize,
     remaining: usize,
 }
@@ -576,7 +576,7 @@ impl Drop for BorrowedBatch<'_> {
 /// every reserved slot with one atomic mask update, without cloning Arc.
 #[derive(Debug)]
 pub struct BorrowedGroup<'a> {
-    pool: &'a AlignedPool,
+    pool: &'a SlabPool,
     word: usize,
     mask: usize,
 }
@@ -665,7 +665,7 @@ mod tests {
 
     #[test]
     fn borrowed_checkout_does_not_change_arc_count() {
-        let pool = AlignedPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap();
+        let pool = SlabPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap();
         for _ in 0..128 {
             let lease = pool.try_borrow().unwrap();
             assert_eq!(Arc::strong_count(&pool.0), 1);

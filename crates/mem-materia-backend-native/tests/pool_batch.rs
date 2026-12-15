@@ -4,13 +4,13 @@ use std::{
     sync::{Barrier, Mutex},
 };
 
-use mem_materia_backend_native::{AlignedPool, PoolError};
+use mem_materia_backend_native::{SlabPool, PoolError};
 
 #[test]
 fn batch_limits_and_partial_word_boundaries() {
     let bits = usize::BITS as usize;
     for capacity in [0, 1, bits - 1, bits, bits + 3, 2 * bits + 1] {
-        let pool = AlignedPool::new(Layout::from_size_align(17, 64).unwrap(), capacity).unwrap();
+        let pool = SlabPool::new(Layout::from_size_align(17, 64).unwrap(), capacity).unwrap();
         for limit in [0, 1, 3, bits - 1, bits, usize::MAX] {
             let result = pool.try_borrow_batch(limit);
             if capacity == 0 && limit != 0 {
@@ -41,7 +41,7 @@ fn batch_limits_and_partial_word_boundaries() {
 
 #[test]
 fn dropping_partial_batch_releases_only_unconsumed_bits() {
-    let pool = AlignedPool::new(Layout::from_size_align(33, 64).unwrap(), 8).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(33, 64).unwrap(), 8).unwrap();
     let mut batch = pool.try_borrow_batch(8).unwrap();
     let mut first = batch.next().unwrap();
     first.as_mut().fill(42);
@@ -62,7 +62,7 @@ fn dropping_partial_batch_releases_only_unconsumed_bits() {
 #[test]
 fn fragmented_word_and_hint_wrap_preserve_all_slots() {
     let bits = usize::BITS as usize;
-    let pool = AlignedPool::new(Layout::from_size_align(9, 64).unwrap(), bits + 3).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(9, 64).unwrap(), bits + 3).unwrap();
     let mut held: Vec<_> = (0..pool.capacity())
         .map(|_| Some(pool.try_borrow().unwrap()))
         .collect();
@@ -85,7 +85,7 @@ fn fragmented_word_and_hint_wrap_preserve_all_slots() {
 
 #[test]
 fn partial_batch_unwind_reclaims_every_reservation() {
-    let pool = AlignedPool::new(Layout::from_size_align(64, 64).unwrap(), 16).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(64, 64).unwrap(), 16).unwrap();
     let result = std::panic::catch_unwind(|| {
         let mut batch = pool.try_borrow_batch(16).unwrap();
         let mut first = batch.next().unwrap();
@@ -105,7 +105,7 @@ fn partial_batch_unwind_reclaims_every_reservation() {
 fn concurrent_batches_and_single_leases_never_overlap() {
     const WORKERS: usize = 4;
     let bits = usize::BITS as usize;
-    let pool = AlignedPool::new(Layout::from_size_align(17, 64).unwrap(), WORKERS * bits).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(17, 64).unwrap(), WORKERS * bits).unwrap();
     let active = Mutex::new(HashSet::new());
     let barrier = Barrier::new(WORKERS);
     std::thread::scope(|scope| {
@@ -154,7 +154,7 @@ fn concurrent_batches_and_single_leases_never_overlap() {
 
 #[test]
 fn zero_size_batches_keep_distinct_logical_credits() {
-    let pool = AlignedPool::new(Layout::from_size_align(0, 4096).unwrap(), 7).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(0, 4096).unwrap(), 7).unwrap();
     let batch = pool.try_borrow_batch(usize::MAX).unwrap();
     assert_eq!(batch.len(), 7);
     let leases: Vec<_> = batch.collect();

@@ -2,15 +2,15 @@
 
 use core::alloc::Layout;
 use mem_materia_backend_native::{
-    AlignedPool, PoolError,
+    SlabPool, PoolError,
     hardware::{Capability, features},
 };
 
 #[test]
 fn policy_is_immutable_and_cannot_enable_unsupported_features() {
     let layout = Layout::from_size_align(64, 64).unwrap();
-    let auto = AlignedPool::new(layout, 64).unwrap();
-    let portable = AlignedPool::new_with_disabled(layout, 64, Capability::BMI2).unwrap();
+    let auto = SlabPool::new(layout, 64).unwrap();
+    let portable = SlabPool::new_with_disabled(layout, 64, Capability::BMI2).unwrap();
     assert!(features().contains(auto.batch_capability()));
     assert_eq!(portable.batch_capability(), Capability::NONE);
     assert_eq!(auto.clone().batch_capability(), auto.batch_capability());
@@ -30,8 +30,8 @@ fn policy_is_immutable_and_cannot_enable_unsupported_features() {
 fn policy_preserves_exact_slot_order_and_contents() {
     let layout = Layout::from_size_align(17, 64).unwrap();
     for size in [1, 7, usize::BITS as usize + 3] {
-        let auto = AlignedPool::new(layout, size).unwrap();
-        let portable = AlignedPool::new_with_disabled(layout, size, Capability::BMI2).unwrap();
+        let auto = SlabPool::new(layout, size).unwrap();
+        let portable = SlabPool::new_with_disabled(layout, size, Capability::BMI2).unwrap();
         for mask in 0..256_usize {
             let mut lhs: Vec<_> = (0..size)
                 .map(|_| Some(auto.try_borrow().unwrap()))

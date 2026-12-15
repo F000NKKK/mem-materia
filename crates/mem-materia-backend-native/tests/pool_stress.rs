@@ -1,13 +1,13 @@
 use std::{alloc::Layout, thread};
 
-use mem_materia_backend_native::{AlignedPool, PoolError};
+use mem_materia_backend_native::{SlabPool, PoolError};
 
 #[test]
 fn mixed_lease_lifetimes_reclaim_all_capacity_after_parallel_churn() {
     let workers = if cfg!(miri) { 4 } else { 8 };
     let rounds = if cfg!(miri) { 16 } else { 2048 };
     let bits = usize::BITS as usize;
-    let pool = AlignedPool::new(Layout::from_size_align(129, 64).unwrap(), bits * workers).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(129, 64).unwrap(), bits * workers).unwrap();
     thread::scope(|scope| {
         for worker in 0..workers {
             let pool = &pool;

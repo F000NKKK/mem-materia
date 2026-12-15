@@ -55,8 +55,8 @@ without measurements and provider guarantees.
 The four-crate graph is checked by [scripts/check_architecture.py](scripts/check_architecture.py)
 using Cargo metadata without resolving external dependencies. Core and Platform
 have no dependencies. The native backend depends only on Platform; the facade
-uses Core and Platform and activates the native backend only through the explicit
-`native` feature. Default features are empty. All declared edges must refer to
+uses Core and Platform and activates the native backend through the explicit
+`native` feature (also selected by `runtime-dispatch` and `aligned-pool`). Default features are empty. All declared edges must refer to
 the correct workspace packages; new crates, external dependencies (including
 test/build dependencies), target-specific edges and changed feature contracts
 require explicit review. This is a declaration check, not an unsafe-code audit
@@ -86,7 +86,7 @@ Materia types; it does not compile Async or its downstream consumers.
 
 ## Fixed-layout aligned slab pool
 
-AlignedPool owns one slab with an alignment-padded stride, and a word-sized
+SlabPool owns one slab with an alignment-padded stride, and a word-sized
 atomic occupancy bitmap. A successful acquire CAS reserves one disjoint
 slot; release clears its bit with Release after the last lease owner is
 destroyed. Each checkout zeroes exactly the requested visible bytes before
@@ -97,6 +97,20 @@ not a secure erasure facility. StorageProvider accepts exactly the configured
 layout. Zero-size and zero-capacity layouts are explicitly supported.
 A try-acquire scans the bitmap once; under competition it may miss a slot
 released after it has passed that word. No fairness or wait guarantee.
+
+## Individually reclaimable aligned pool
+
+The opt-in `aligned-pool` feature retains `AlignedPool::new(Layout, NonZeroUsize)`
+and `try_acquire() -> Result<Option<AlignedLease>, AllocationError>`.
+Payload allocations are lazy, slot credits include allocations and releases
+in progress, and idle blocks can be released with `reclaim_idle`.
+Outstanding leases remain valid after pool destruction. This std-based
+backend policy differs from `SlabPool`, which reserves one slab eagerly,
+returns `PoolError::Exhausted`, and retains it until its final owner drops.
+The two policies share canonical buffer owners and the existing native
+backend; no implicit selection, duplicate core types or new crate is needed.
+Existing `AlignedPool` callers retain their contract. Slab users explicitly
+choose `SlabPool` (the unreleased stabilization branch's former name).
 
 ## Locality hints for concurrent pool acquisition
 

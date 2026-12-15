@@ -10,6 +10,7 @@ repository.workspace = true
 default = []
 native = ["dep:mem-materia-backend-native"]
 runtime-dispatch = ["native", "mem-materia-backend-native/runtime-dispatch"]
+aligned-pool = ["native", "mem-materia-backend-native/aligned-pool"]
 
 [dependencies]
 mem-materia-core.workspace = true

@@ -34,11 +34,15 @@ boundary split promotes only the affected segment to shared ownership.
 | mem-materia-backend-native | Aligned storage, bounded slab pools and optional CPU dispatch |
 | mem-materia | Facade; native heap is opt-in |
 
-The optional `native` backend includes fixed-layout aligned slab pools.
+The optional `native` backend includes `SlabPool`, a fixed-layout aligned slab pool.
 Owned leases can cross threads and shared buffer views; borrowed leases,
 batches and groups avoid per-checkout reference counting. Exhaustion is
 explicit, with no fallback allocation. The `runtime-dispatch` feature
 selects a supported batch bitmap kernel when the pool is constructed.
+The opt-in `aligned-pool` feature instead exposes `AlignedPool`: lazy,
+individually allocated storage with explicit idle reclamation and a slot
+limit. It uses `std` synchronization and returns `Ok(None)` at capacity.
+Both pools preserve owner identity; neither implicitly falls back to the other.
 OS page mappings and downstream I/O integration remain separate work.
 
 ```rust

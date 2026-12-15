@@ -1,11 +1,11 @@
 //! Compare grouped reclamation against independent batch lease drops.
 use std::{alloc::Layout, hint::black_box, time::Instant};
 
-use mem_materia_backend_native::{AlignedPool, BorrowedPoolLease};
+use mem_materia_backend_native::{SlabPool, BorrowedPoolLease};
 
 const COUNT: usize = 65_536;
 
-fn run(pool: &AlignedPool, width: usize, grouped: bool) -> f64 {
+fn run(pool: &SlabPool, width: usize, grouped: bool) -> f64 {
     let mut held: [Option<BorrowedPoolLease<'_>>; 64] = std::array::from_fn(|_| None);
     let start = Instant::now();
     for _ in 0..COUNT / width {
@@ -41,7 +41,7 @@ fn run(pool: &AlignedPool, width: usize, grouped: bool) -> f64 {
 fn main() {
     println!("bytes,width,batch_ns,group_ns,speedup");
     for bytes in [64, 512, 4096] {
-        let pool = AlignedPool::new(
+        let pool = SlabPool::new(
             Layout::from_size_align(bytes, 64).unwrap(),
             usize::BITS as usize,
         )

@@ -2,11 +2,11 @@
 
 use std::{alloc::Layout, hint::black_box, sync::Barrier, thread, time::Instant};
 
-use mem_materia_backend_native::{AlignedPool, PoolError};
+use mem_materia_backend_native::{SlabPool, PoolError};
 
 const PER_WORKER: usize = 32_768;
 
-fn run(pool: &AlignedPool, workers: usize, near: bool) -> (f64, usize) {
+fn run(pool: &SlabPool, workers: usize, near: bool) -> (f64, usize) {
     let start = Barrier::new(workers + 1);
     let finish = Barrier::new(workers + 1);
     thread::scope(|scope| {
@@ -58,7 +58,7 @@ fn main() {
     println!("case,bytes,workers,median_ns_per_op,max_retries");
     for workers in [1, 2, 4, 8] {
         for bytes in [64, 4096] {
-            let pool = AlignedPool::new(
+            let pool = SlabPool::new(
                 Layout::from_size_align(bytes, 64).unwrap(),
                 workers * usize::BITS as usize,
             )

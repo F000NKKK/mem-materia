@@ -4,13 +4,13 @@ mod bench {
     use std::{alloc::Layout, hint::black_box, time::Instant};
 
     use mem_materia_backend_native::{
-        AlignedPool,
+        SlabPool,
         hardware::{Capability, features},
     };
 
     const COUNT: usize = 65_536;
 
-    fn measure(pool: &AlignedPool, requested: usize, actual: usize) -> f64 {
+    fn measure(pool: &SlabPool, requested: usize, actual: usize) -> f64 {
         let start = Instant::now();
         for _ in 0..COUNT {
             let group = pool.try_borrow_group(black_box(requested)).unwrap();
@@ -29,8 +29,8 @@ mod bench {
         println!("case,bytes,limit,selected,portable_ns,auto_ns,speedup");
         for size in [0, 64, 512] {
             let layout = Layout::from_size_align(size, 64).unwrap();
-            let portable = AlignedPool::new_with_disabled(layout, bits, Capability::BMI2).unwrap();
-            let auto = AlignedPool::new(layout, bits).unwrap();
+            let portable = SlabPool::new_with_disabled(layout, bits, Capability::BMI2).unwrap();
+            let auto = SlabPool::new(layout, bits).unwrap();
             assert_eq!(portable.batch_capability(), Capability::NONE);
             eprintln!("selected: {:?}", auto.batch_capability());
             for (case, available) in [

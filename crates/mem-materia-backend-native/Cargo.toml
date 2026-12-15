@@ -9,6 +9,7 @@ repository.workspace = true
 [features]
 default = []
 runtime-dispatch = []
+aligned-pool = []
 
 [dependencies]
 mem-materia-platform.workspace = true

@@ -6,7 +6,7 @@ use std::{
     time::Instant,
 };
 
-use mem_materia_backend_native::{AlignedPool, GlobalHeap};
+use mem_materia_backend_native::{SlabPool, GlobalHeap};
 use mem_materia_platform::StorageProvider;
 
 struct Counting;
@@ -71,7 +71,7 @@ fn main() {
     println!("case,bytes,operations,median_ns_per_op,alloc_calls");
     for size in [64, 512, 4096, 16384] {
         let layout = Layout::from_size_align(size, 64).unwrap();
-        let pool = AlignedPool::new(layout, 64).unwrap();
+        let pool = SlabPool::new(layout, 64).unwrap();
         let mut heap = Vec::with_capacity(64);
         let mut leases = Vec::with_capacity(64);
         measure("heap_single", size, || {

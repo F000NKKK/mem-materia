@@ -4,7 +4,7 @@ use std::{
     sync::{Barrier, Mutex},
 };
 
-use mem_materia_backend_native::{AlignedPool, PoolError};
+use mem_materia_backend_native::{SlabPool, PoolError};
 
 #[test]
 fn group_chunks_are_disjoint_aligned_and_reusable() {
@@ -13,7 +13,7 @@ fn group_chunks_are_disjoint_aligned_and_reusable() {
         for size in [0, 1, 17, 512] {
             for align in [1, 64, 4096] {
                 let pool =
-                    AlignedPool::new(Layout::from_size_align(size, align).unwrap(), capacity)
+                    SlabPool::new(Layout::from_size_align(size, align).unwrap(), capacity)
                         .unwrap();
                 let mut empty = pool.try_borrow_group(0).unwrap();
                 assert!(empty.is_empty());
@@ -59,7 +59,7 @@ fn group_chunks_are_disjoint_aligned_and_reusable() {
 #[test]
 fn conversion_keeps_yielded_leases_independent_and_handles_fragmentation() {
     let bits = usize::BITS as usize;
-    let pool = AlignedPool::new(Layout::from_size_align(33, 64).unwrap(), bits + 3).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(33, 64).unwrap(), bits + 3).unwrap();
     let mut held: Vec<_> = (0..pool.capacity())
         .map(|_| Some(pool.try_borrow().unwrap()))
         .collect();
@@ -90,7 +90,7 @@ fn conversion_keeps_yielded_leases_independent_and_handles_fragmentation() {
 
 #[test]
 fn group_releases_on_unwind_in_another_scoped_thread() {
-    let pool = AlignedPool::new(Layout::from_size_align(64, 64).unwrap(), 8).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(64, 64).unwrap(), 8).unwrap();
     let mut group = pool.try_borrow_group(8).unwrap();
     std::thread::scope(|scope| {
         let result = scope
@@ -112,7 +112,7 @@ fn group_releases_on_unwind_in_another_scoped_thread() {
 fn concurrent_groups_and_independent_leases_do_not_overlap() {
     const WORKERS: usize = 4;
     let bits = usize::BITS as usize;
-    let pool = AlignedPool::new(Layout::from_size_align(17, 64).unwrap(), bits * WORKERS).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(17, 64).unwrap(), bits * WORKERS).unwrap();
     let active = Mutex::new(HashSet::new());
     let barrier = Barrier::new(WORKERS);
     std::thread::scope(|scope| {
@@ -160,7 +160,7 @@ fn concurrent_groups_and_independent_leases_do_not_overlap() {
 #[test]
 fn bulk_initialization_preserves_live_neighbors_for_every_mask() {
     for size in [1, 17, 64, 129] {
-        let pool = AlignedPool::new(Layout::from_size_align(size, 64).unwrap(), 8).unwrap();
+        let pool = SlabPool::new(Layout::from_size_align(size, 64).unwrap(), 8).unwrap();
         for mask in 1..256_usize {
             let mut held: Vec<_> = (0..8)
                 .map(|index| {

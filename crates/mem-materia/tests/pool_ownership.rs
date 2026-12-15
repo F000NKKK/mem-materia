@@ -3,12 +3,12 @@
 use core::alloc::Layout;
 use mem_materia::{
     BufferChain, Segment,
-    native::{AlignedPool, PoolError},
+    native::{SlabPool, PoolError},
 };
 
 #[test]
 fn split_views_keep_pool_credit_until_last_owner_drops() {
-    let pool = AlignedPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap();
     let mut lease = pool.try_acquire().unwrap();
     let pointer = lease.as_ref().as_ptr();
     lease.as_mut().fill(42);
@@ -31,7 +31,7 @@ fn split_views_keep_pool_credit_until_last_owner_drops() {
 
 #[test]
 fn borrowed_chain_split_keeps_credit_until_final_scoped_view() {
-    let pool = AlignedPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap();
     let mut lease = pool.try_borrow().unwrap();
     lease.as_mut().fill(23);
     let address = lease.as_ref().as_ptr();

@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Barrier, Mutex},
 };
 
-use mem_materia_backend_native::{AlignedPool, PoolError};
+use mem_materia_backend_native::{SlabPool, PoolError};
 use mem_materia_platform::StorageProvider;
 
 #[test]
@@ -13,7 +13,7 @@ fn capacities_alignment_and_exact_reuse() {
         for size in [0, 1, 17, 257] {
             for alignment in [1, 8, 64, 4096] {
                 let layout = Layout::from_size_align(size, alignment).unwrap();
-                let pool = AlignedPool::new(layout, capacity).unwrap();
+                let pool = SlabPool::new(layout, capacity).unwrap();
                 assert_eq!(pool.capacity(), capacity);
                 assert_eq!(pool.slab_bytes(), layout.pad_to_align().size() * capacity);
                 let mut leases = Vec::new();
@@ -49,10 +49,10 @@ fn capacities_alignment_and_exact_reuse() {
 fn invalid_layout_and_mismatched_request_do_not_consume_credits() {
     let layout = Layout::from_size_align(33, 64).unwrap();
     assert_eq!(
-        AlignedPool::new(layout, usize::MAX).unwrap_err(),
+        SlabPool::new(layout, usize::MAX).unwrap_err(),
         PoolError::InvalidLayout
     );
-    let pool = AlignedPool::new(layout, 1).unwrap();
+    let pool = SlabPool::new(layout, 1).unwrap();
     assert_eq!(
         pool.allocate(Layout::from_size_align(32, 64).unwrap())
             .unwrap_err(),
@@ -63,7 +63,7 @@ fn invalid_layout_and_mismatched_request_do_not_consume_credits() {
 
 #[test]
 fn lease_outlives_pool_and_can_move_between_threads() {
-    let pool = AlignedPool::new(Layout::from_size_align(17, 64).unwrap(), 1).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(17, 64).unwrap(), 1).unwrap();
     let mut lease = pool.try_acquire().unwrap();
     lease.as_mut().fill(42);
     drop(pool);
@@ -80,7 +80,7 @@ fn lease_outlives_pool_and_can_move_between_threads() {
 fn concurrent_leases_never_overlap_and_all_credits_return() {
     const WORKERS: usize = 4;
     const ROUNDS: usize = 64;
-    let pool = AlignedPool::new(Layout::from_size_align(33, 64).unwrap(), WORKERS).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(33, 64).unwrap(), WORKERS).unwrap();
     let active = Mutex::new(HashSet::new());
     let barrier = Barrier::new(WORKERS);
     std::thread::scope(|scope| {
@@ -114,7 +114,7 @@ fn concurrent_leases_never_overlap_and_all_credits_return() {
 
 #[test]
 fn release_on_unwind_and_cross_thread_reacquire() {
-    let pool = Arc::new(AlignedPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap());
+    let pool = Arc::new(SlabPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap());
     let clone = pool.clone();
     let result = std::thread::spawn(move || {
         let mut lease = clone.try_acquire().unwrap();
@@ -130,7 +130,7 @@ fn release_on_unwind_and_cross_thread_reacquire() {
 #[test]
 fn last_partial_word_does_not_expose_padding_bits() {
     let bits = usize::BITS as usize;
-    let pool = AlignedPool::new(Layout::from_size_align(9, 64).unwrap(), bits + 3).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(9, 64).unwrap(), bits + 3).unwrap();
     let mut held: Vec<_> = (0..bits).map(|_| pool.try_acquire().unwrap()).collect();
     let active = Mutex::new(HashSet::new());
     let barrier = Barrier::new(3);
@@ -167,7 +167,7 @@ fn last_partial_word_does_not_expose_padding_bits() {
 fn hinted_scan_wraps_and_never_uses_invalid_bits() {
     let bits = usize::BITS as usize;
     let capacity = bits * 2 + 3;
-    let pool = AlignedPool::new(Layout::from_size_align(1, 64).unwrap(), capacity).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(1, 64).unwrap(), capacity).unwrap();
     let mut leases = Vec::new();
     let mut addresses = HashSet::new();
     for _ in 0..capacity {
@@ -185,7 +185,7 @@ fn hinted_scan_wraps_and_never_uses_invalid_bits() {
     let replacement = pool.try_acquire_near(usize::MAX).unwrap();
     assert_eq!(replacement.as_ref().as_ptr(), pointer);
     drop((replacement, leases));
-    let empty = AlignedPool::new(pool.layout(), 0).unwrap();
+    let empty = SlabPool::new(pool.layout(), 0).unwrap();
     assert_eq!(
         empty.try_acquire_near(usize::MAX).unwrap_err(),
         PoolError::Exhausted
@@ -196,7 +196,7 @@ fn hinted_scan_wraps_and_never_uses_invalid_bits() {
 fn independent_word_hints_preserve_ownership_under_churn() {
     const WORKERS: usize = 4;
     let bits = usize::BITS as usize;
-    let pool = AlignedPool::new(Layout::from_size_align(17, 64).unwrap(), WORKERS * bits).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(17, 64).unwrap(), WORKERS * bits).unwrap();
     let start = Barrier::new(WORKERS);
     let active = Mutex::new(HashSet::new());
     std::thread::scope(|scope| {
@@ -230,7 +230,7 @@ fn independent_word_hints_preserve_ownership_under_churn() {
 
 #[test]
 fn borrowed_and_owned_leases_share_one_credit_map() {
-    let pool = AlignedPool::new(Layout::from_size_align(17, 64).unwrap(), 2).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(17, 64).unwrap(), 2).unwrap();
     let mut borrowed = pool.try_borrow().unwrap();
     let address = borrowed.as_ref().as_ptr();
     borrowed.as_mut().fill(42);
@@ -249,7 +249,7 @@ fn borrowed_and_owned_leases_share_one_credit_map() {
 
 #[test]
 fn borrowed_lease_crosses_scoped_threads_and_releases_on_unwind() {
-    let pool = AlignedPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap();
     let mut lease = pool.try_borrow().unwrap();
     lease.as_mut().fill(99);
     std::thread::scope(|scope| {
@@ -270,7 +270,7 @@ fn borrowed_lease_crosses_scoped_threads_and_releases_on_unwind() {
 fn borrowed_and_owned_producers_use_disjoint_slots() {
     const WORKERS: usize = 4;
     let bits = usize::BITS as usize;
-    let pool = AlignedPool::new(Layout::from_size_align(33, 64).unwrap(), WORKERS * bits).unwrap();
+    let pool = SlabPool::new(Layout::from_size_align(33, 64).unwrap(), WORKERS * bits).unwrap();
     let barrier = Barrier::new(WORKERS);
     let active = Mutex::new(HashSet::new());
     std::thread::scope(|scope| {
