@@ -19,8 +19,9 @@ packages share a release version.
 
 - Use the standard integer lowest-bit isolation operation and typed slice
   chunks to satisfy Rust 1.100 Clippy without suppressing warnings.
-- Remove obsolete intrinsic safety wrappers for the previous MSRV while
-  retaining compile-time and runtime BMI2 capability checks.
+- Keep the required explicit unsafe block in the compile-time BMI2 path;
+  use the safe intrinsic call inside the runtime kernel annotated with
+  `#[target_feature(enable = "bmi2")]`. Both capability checks are retained.
 
 ## [0.1.1] - 2026-12-15
 

@@ -17,9 +17,9 @@ pub(super) fn low_mask(limit: usize) -> usize {
 pub(super) fn select(free: usize, limit: usize) -> usize {
     #[cfg(all(target_arch = "x86_64", target_feature = "bmi2", not(miri)))]
     {
-        // SAFETY: this binary was explicitly compiled with BMI2 enabled.
-        // PDEP deposits the low bits into the available positions.
-        core::arch::x86_64::_pdep_u64(low_mask(limit) as u64, free as u64) as usize
+        // SAFETY: this branch is compiled only when BMI2 is globally enabled.
+        // The intrinsic still requires unsafe outside a target_feature function.
+        unsafe { core::arch::x86_64::_pdep_u64(low_mask(limit) as u64, free as u64) as usize }
     }
     #[cfg(not(all(target_arch = "x86_64", target_feature = "bmi2", not(miri))))]
     {
