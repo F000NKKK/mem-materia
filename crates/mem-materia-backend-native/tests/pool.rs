@@ -54,7 +54,8 @@ fn invalid_layout_and_mismatched_request_do_not_consume_credits() {
     );
     let pool = AlignedPool::new(layout, 1).unwrap();
     assert_eq!(
-        pool.allocate(Layout::from_size_align(32, 64).unwrap()).unwrap_err(),
+        pool.allocate(Layout::from_size_align(32, 64).unwrap())
+            .unwrap_err(),
         PoolError::LayoutMismatch
     );
     assert!(pool.try_acquire().is_ok());
@@ -119,8 +120,45 @@ fn release_on_unwind_and_cross_thread_reacquire() {
         let mut lease = clone.try_acquire().unwrap();
         lease.as_mut().fill(255);
         panic!("intentional lease owner panic");
-    }).join();
+    })
+    .join();
     assert!(result.is_err());
     let lease = pool.try_acquire().unwrap();
     assert_eq!(lease.as_ref(), &[0; 64]);
+}
+
+#[test]
+fn last_partial_word_does_not_expose_padding_bits() {
+    let bits = usize::BITS as usize;
+    let pool = AlignedPool::new(Layout::from_size_align(9, 64).unwrap(), bits + 3).unwrap();
+    let mut held: Vec<_> = (0..bits).map(|_| pool.try_acquire().unwrap()).collect();
+    let active = Mutex::new(HashSet::new());
+    let barrier = Barrier::new(3);
+    std::thread::scope(|scope| {
+        for worker in 0..3 {
+            let pool = &pool;
+            let active = &active;
+            let barrier = &barrier;
+            scope.spawn(move || {
+                for _ in 0..32 {
+                    barrier.wait();
+                    let mut lease = pool.try_acquire().unwrap();
+                    let address = lease.as_ref().as_ptr() as usize;
+                    assert!(active.lock().unwrap().insert(address));
+                    assert_eq!(lease.as_ref(), &[0; 9]);
+                    lease.as_mut().fill(worker + 1);
+                    barrier.wait();
+                    assert_eq!(pool.try_acquire().unwrap_err(), PoolError::Exhausted);
+                    assert_eq!(lease.as_ref(), &[worker + 1; 9]);
+                    barrier.wait();
+                    assert!(active.lock().unwrap().remove(&address));
+                    drop(lease);
+                }
+            });
+        }
+    });
+    held.extend((0..3).map(|_| pool.try_acquire().unwrap()));
+    assert_eq!(pool.try_acquire().unwrap_err(), PoolError::Exhausted);
+    drop(held);
+    assert!(active.lock().unwrap().is_empty());
 }

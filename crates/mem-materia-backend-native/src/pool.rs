@@ -110,9 +110,13 @@ impl AlignedPool {
             Layout::from_size_align(size, layout.align()).map_err(|_| PoolError::InvalidLayout)?;
         let words = capacity.div_ceil(BITS);
         let mut occupied = Vec::new();
-        occupied.try_reserve_exact(words).map_err(|_| PoolError::Allocation)?;
+        occupied
+            .try_reserve_exact(words)
+            .map_err(|_| PoolError::Allocation)?;
         occupied.resize_with(words, || AtomicUsize::new(0));
-        let slab = GlobalHeap.allocate(slab_layout).map_err(|_| PoolError::Allocation)?;
+        let slab = GlobalHeap
+            .allocate(slab_layout)
+            .map_err(|_| PoolError::Allocation)?;
         Ok(Self(Arc::new(Inner {
             slab,
             layout,

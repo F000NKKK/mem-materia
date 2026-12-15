@@ -16,7 +16,10 @@ fn split_views_keep_pool_credit_until_last_owner_drops() {
     chain.push(Segment::new(lease)).unwrap();
     let prefix = chain.take_prefix(17).unwrap();
     assert_eq!(prefix.chunks().next().unwrap().as_ptr(), pointer);
-    assert_eq!(chain.chunks().next().unwrap().as_ptr(), pointer.wrapping_add(17));
+    assert_eq!(
+        chain.chunks().next().unwrap().as_ptr(),
+        pointer.wrapping_add(17)
+    );
     assert_eq!(pool.try_acquire().unwrap_err(), PoolError::Exhausted);
     drop(chain);
     assert_eq!(pool.try_acquire().unwrap_err(), PoolError::Exhausted);
