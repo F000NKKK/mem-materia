@@ -69,8 +69,28 @@ impl<B: AsRef<[u8]>> BufferChain<B> {
     }
 
     /// Borrows nonempty contiguous byte ranges in logical order.
-    pub fn chunks(&self) -> impl Iterator<Item = &[u8]> + '_ {
-        self.head.iter().chain(self.tail.iter()).map(AsRef::as_ref)
+    ///
+    /// The iterator has an exact remaining segment count, supports traversal
+    /// from either end, and stays exhausted. It neither consumes nor copies
+    /// storage owners.
+    pub fn chunks(
+        &self,
+    ) -> impl ExactSizeIterator<Item = &[u8]> + DoubleEndedIterator + core::iter::FusedIterator + '_ {
+        Chunks {
+            head: self.head.as_ref(),
+            tail: self.tail.iter(),
+        }
+    }
+
+    /// Moves a complete leading segment, equivalent to `pop`.
+    pub fn pop_front(&mut self) -> Option<Segment<B>> {
+        self.pop()
+    }
+
+    /// Detaches a prefix as another owned sequence, equivalent to `take_prefix`.
+    /// A zero-length request preserves the original chain and its capacity.
+    pub fn split_to(&mut self, count: usize) -> Result<Self, RangeError> {
+        self.take_prefix(count)
     }
 
     /// Detaches precisely the requested prefix as an independently owned
@@ -79,6 +99,9 @@ impl<B: AsRef<[u8]>> BufferChain<B> {
     pub fn take_prefix(&mut self, count: usize) -> Result<Self, RangeError> {
         if count > self.len {
             return Err(RangeError);
+        }
+        if count == 0 {
+            return Ok(Self::new(self.max_bytes, self.max_segments));
         }
         if count == self.len {
             return Ok(core::mem::replace(
@@ -151,6 +174,46 @@ impl<B: AsRef<[u8]>> BufferChain<B> {
         }
     }
 }
+
+// Unlike Chain, this iterator can prove its length: both the inline head
+// and the deque belong to the same bounded collection of nonempty segments.
+struct Chunks<'a, B> {
+    head: Option<&'a Segment<B>>,
+    tail: alloc::collections::vec_deque::Iter<'a, Segment<B>>,
+}
+
+impl<'a, B: AsRef<[u8]>> Iterator for Chunks<'a, B> {
+    type Item = &'a [u8];
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.head
+            .take()
+            .or_else(|| self.tail.next())
+            .map(AsRef::as_ref)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let remaining = self.len();
+        (remaining, Some(remaining))
+    }
+}
+
+impl<B: AsRef<[u8]>> DoubleEndedIterator for Chunks<'_, B> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        self.tail
+            .next_back()
+            .or_else(|| self.head.take())
+            .map(AsRef::as_ref)
+    }
+}
+
+impl<B: AsRef<[u8]>> ExactSizeIterator for Chunks<'_, B> {
+    fn len(&self) -> usize {
+        usize::from(self.head.is_some()) + self.tail.len()
+    }
+}
+
+impl<B: AsRef<[u8]>> core::iter::FusedIterator for Chunks<'_, B> {}
 
 /// Borrowed parser cursor over discontiguous memory.
 pub struct Cursor<'a, B> {
