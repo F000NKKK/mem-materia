@@ -32,3 +32,6 @@ jobs:
       - run: cargo check --workspace --no-default-features
       - run: cargo test --workspace --all-features
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Verify the canonical core package
+        if: runner.os == 'Linux'
+        run: cargo package -p mem-materia-core

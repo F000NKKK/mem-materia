@@ -5,3 +5,5 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+description = "Portable byte ownership, buffer ranges, and bounded segmented chains."
+readme = "README.md"
