@@ -1,5 +1,7 @@
 # Architecture
 
+[Русский](ARCHITECTURE.ru.md) · [Shared rules](RULES.md)
+
 ## Dependency direction
 
 - Core: no_std + alloc, safe Rust, no runtime or platform dependency.
@@ -37,3 +39,23 @@ Performance gates: measure allocations, bytes copied, latency, throughput
 and memory retained by shared views. Verify pointer identity and exactly-once
 release. Avoid claiming zero-copy across encryption or kernel boundaries
 without measurements and provider guarantees.
+
+## Executable dependency boundaries
+
+The four-crate graph is checked by [scripts/check_architecture.py](scripts/check_architecture.py)
+using Cargo metadata without resolving external dependencies. Core and Platform
+have no dependencies. The native backend depends only on Platform; the facade
+uses Core and Platform and activates the native backend only through the explicit
+`native` feature. Default features are empty. All declared edges must refer to
+the correct workspace packages; new crates, external dependencies (including
+test/build dependencies), target-specific edges and changed feature contracts
+require explicit review. This is a declaration check, not an unsafe-code audit
+or a proof of runtime memory behavior.
+
+The independent architecture CI job uses Rust 1.85, the workspace MSRV.
+Run locally with Python 3 and Cargo:
+
+```sh
+python3 scripts/check_architecture.py --self-test
+python3 scripts/check_architecture.py
+```
