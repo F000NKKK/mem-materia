@@ -162,3 +162,72 @@ fn last_partial_word_does_not_expose_padding_bits() {
     drop(held);
     assert!(active.lock().unwrap().is_empty());
 }
+
+#[test]
+fn hinted_scan_wraps_and_never_uses_invalid_bits() {
+    let bits = usize::BITS as usize;
+    let capacity = bits * 2 + 3;
+    let pool = AlignedPool::new(Layout::from_size_align(1, 64).unwrap(), capacity).unwrap();
+    let mut leases = Vec::new();
+    let mut addresses = HashSet::new();
+    for _ in 0..capacity {
+        let lease = pool.try_acquire_near(bits * 2).unwrap();
+        assert!(addresses.insert(lease.as_ref().as_ptr() as usize));
+        leases.push(lease);
+    }
+    assert_eq!(
+        pool.try_acquire_near(usize::MAX).unwrap_err(),
+        PoolError::Exhausted
+    );
+    let lease = leases.swap_remove(capacity / 2);
+    let pointer = lease.as_ref().as_ptr();
+    drop(lease);
+    let replacement = pool.try_acquire_near(usize::MAX).unwrap();
+    assert_eq!(replacement.as_ref().as_ptr(), pointer);
+    drop((replacement, leases));
+    let empty = AlignedPool::new(pool.layout(), 0).unwrap();
+    assert_eq!(
+        empty.try_acquire_near(usize::MAX).unwrap_err(),
+        PoolError::Exhausted
+    );
+}
+
+#[test]
+fn independent_word_hints_preserve_ownership_under_churn() {
+    const WORKERS: usize = 4;
+    let bits = usize::BITS as usize;
+    let pool = AlignedPool::new(
+        Layout::from_size_align(17, 64).unwrap(),
+        WORKERS * bits,
+    )
+    .unwrap();
+    let start = Barrier::new(WORKERS);
+    let active = Mutex::new(HashSet::new());
+    std::thread::scope(|scope| {
+        for worker in 0..WORKERS {
+            let pool = &pool;
+            let start = &start;
+            let active = &active;
+            scope.spawn(move || {
+                start.wait();
+                for _ in 0..256 {
+                    let mut lease = pool.try_acquire_near(worker * bits).unwrap();
+                    let address = lease.as_ref().as_ptr() as usize;
+                    assert!(active.lock().unwrap().insert(address));
+                    assert_eq!(lease.as_ref(), &[0; 17]);
+                    lease.as_mut().fill(worker as u8 + 1);
+                    std::thread::yield_now();
+                    assert_eq!(lease.as_ref(), &[worker as u8 + 1; 17]);
+                    assert!(active.lock().unwrap().remove(&address));
+                    drop(lease);
+                }
+            });
+        }
+    });
+    let all: Vec<_> = (0..pool.capacity())
+        .map(|_| pool.try_acquire().unwrap())
+        .collect();
+    assert_eq!(pool.try_acquire().unwrap_err(), PoolError::Exhausted);
+    drop(all);
+    assert!(active.lock().unwrap().is_empty());
+}

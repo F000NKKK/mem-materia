@@ -13,6 +13,11 @@ use crate::{AlignedStorage, GlobalHeap};
 
 const BITS: usize = usize::BITS as usize;
 
+// Avoid false sharing between words when independent producers select
+// different slot groups. This is a layout hint, not a platform ABI.
+#[repr(align(64))]
+struct BitmapWord(AtomicUsize);
+
 /// Failure to construct or acquire from a bounded pool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PoolError {
@@ -46,7 +51,7 @@ struct Inner {
     layout: Layout,
     stride: usize,
     capacity: usize,
-    occupied: Vec<AtomicUsize>,
+    occupied: Vec<BitmapWord>,
 }
 
 impl Inner {
@@ -55,13 +60,16 @@ impl Inner {
         self.slab.pointer.as_ptr().wrapping_add(index * self.stride)
     }
 
-    fn claim(&self) -> Option<usize> {
-        for (index, word) in self.occupied.iter().enumerate() {
-            let count = (self.capacity - index * BITS).min(BITS);
-            let valid = usize::MAX >> (BITS - count);
+    #[inline]
+    fn claim_from(&self, start: usize) -> Option<usize> {
+        // Unusable bits in the last word are permanently marked occupied.
+        // Scan every word at most once, wrapping around the preferred group.
+        let words = self.occupied.iter().enumerate();
+        for (index, word) in words.clone().skip(start).chain(words.take(start)) {
+            let word = &word.0;
             let mut used = word.load(Ordering::Relaxed);
             loop {
-                let free = !used & valid;
+                let free = !used;
                 if free == 0 {
                     break;
                 }
@@ -113,7 +121,12 @@ impl AlignedPool {
         occupied
             .try_reserve_exact(words)
             .map_err(|_| PoolError::Allocation)?;
-        occupied.resize_with(words, || AtomicUsize::new(0));
+        occupied.resize_with(words, || BitmapWord(AtomicUsize::new(0)));
+        let remainder = capacity % BITS;
+        if remainder != 0 {
+            let valid = usize::MAX >> (BITS - remainder);
+            *occupied.last_mut().expect("partial word").0.get_mut() = !valid;
+        }
         let slab = GlobalHeap
             .allocate(slab_layout)
             .map_err(|_| PoolError::Allocation)?;
@@ -146,7 +159,27 @@ impl AlignedPool {
     /// No fallback to the global heap occurs when all scanned slots are
     /// occupied. Previously released data is not exposed to the new owner.
     pub fn try_acquire(&self) -> Result<PoolLease, PoolError> {
-        let index = self.0.claim().ok_or(PoolError::Exhausted)?;
+        let index = self.0.claim_from(0).ok_or(PoolError::Exhausted)?;
+        Ok(self.make_lease(index))
+    }
+
+    /// Attempts to acquire starting in the bitmap word containing the hint.
+    ///
+    /// The preferred slot wraps modulo capacity. All words are eligible;
+    /// this is a search hint, not a partition, reservation or fairness
+    /// guarantee. Independent producers can use different word-sized groups
+    /// to reduce contention without allocating per-producer state.
+    pub fn try_acquire_near(&self, preferred_slot: usize) -> Result<PoolLease, PoolError> {
+        if self.0.capacity == 0 {
+            return Err(PoolError::Exhausted);
+        }
+        let start = (preferred_slot % self.0.capacity) / BITS;
+        let index = self.0.claim_from(start).ok_or(PoolError::Exhausted)?;
+        Ok(self.make_lease(index))
+    }
+
+    #[inline]
+    fn make_lease(&self, index: usize) -> PoolLease {
         let lease = PoolLease {
             inner: Arc::clone(&self.0),
             index,
@@ -157,7 +190,7 @@ impl AlignedPool {
         unsafe {
             ptr::write_bytes(lease.pointer(), 0, lease.inner.layout.size());
         }
-        Ok(lease)
+        lease
     }
 }
 
@@ -216,7 +249,9 @@ impl AsMut<[u8]> for PoolLease {
 impl Drop for PoolLease {
     fn drop(&mut self) {
         let bit = 1 << (self.index % BITS);
-        let previous = self.inner.occupied[self.index / BITS].fetch_and(!bit, Ordering::Release);
+        let previous = self.inner.occupied[self.index / BITS]
+            .0
+            .fetch_and(!bit, Ordering::Release);
         debug_assert_ne!(previous & bit, 0, "lease released twice");
     }
 }

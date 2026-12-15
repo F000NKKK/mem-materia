@@ -93,3 +93,13 @@ not a secure erasure facility. StorageProvider accepts exactly the configured
 layout. Zero-size and zero-capacity layouts are explicitly supported.
 A try-acquire scans the bitmap once; under competition it may miss a slot
 released after it has passed that word. No fairness or wait guarantee.
+
+## Locality hints for concurrent pool acquisition
+
+The optional try_acquire_near method starts at a caller-selected bitmap
+word and wraps through all other words. It neither partitions nor reserves
+capacity. Each bitmap word is aligned to 64 bytes to reduce false sharing
+on machines with matching cache lines. Padding bits in the last word are
+permanently occupied; they cannot be claimed. Metadata costs 64 bytes per
+word instead of one machine word, so measure both latency and retained
+memory. Ordinary acquisition still starts at the first word.
