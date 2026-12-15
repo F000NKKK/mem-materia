@@ -174,6 +174,16 @@ impl<B: AsRef<[u8]>> Segment<B> {
         self.len() == 0
     }
 
+    // Discarding bytes does not create a second owner. The chain validates
+    // the count before narrowing an existing segment.
+    pub(crate) fn discard_prefix(&mut self, count: usize) {
+        debug_assert!(count <= self.len());
+        match self {
+            Self::Owned(buffer) => buffer.start += count,
+            Self::Shared(buffer) => buffer.start += count,
+        }
+    }
+
     // Only the chain's validated interior splits use this helper.
     pub(crate) fn split_interior(self, count: usize) -> (Self, Self) {
         debug_assert!(count > 0 && count < self.len());
