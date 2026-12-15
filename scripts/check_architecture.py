@@ -20,7 +20,13 @@ POLICY = {
     NATIVE: {PLATFORM: False},
     FACADE: {CORE: False, PLATFORM: False, NATIVE: True},
 }
-FEATURES = {FACADE: {"native": {f"dep:{NATIVE}"}}}
+FEATURES = {
+    NATIVE: {"runtime-dispatch": set()},
+    FACADE: {
+        "native": {f"dep:{NATIVE}"},
+        "runtime-dispatch": {"native", f"{NATIVE}/runtime-dispatch"},
+    },
+}
 
 
 def violations(metadata):
@@ -127,6 +133,14 @@ class BoundaryTests(unittest.TestCase):
 
     def test_missing_native_forwarding(self):
         self.package(FACADE)["features"]["native"] = []
+        self.assertTrue(any("feature declarations" in e for e in violations(self.data)))
+
+    def test_missing_runtime_dispatch_forwarding(self):
+        self.package(FACADE)["features"]["runtime-dispatch"] = ["native"]
+        self.assertTrue(any("feature declarations" in e for e in violations(self.data)))
+
+    def test_default_runtime_dispatch_rejected(self):
+        self.package(NATIVE)["features"]["default"] = ["runtime-dispatch"]
         self.assertTrue(any("feature declarations" in e for e in violations(self.data)))
 
     def test_target_specific_dependency_rejected(self):

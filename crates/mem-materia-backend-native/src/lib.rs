@@ -4,6 +4,16 @@
 #![warn(missing_docs)]
 
 extern crate alloc;
+#[cfg(feature = "runtime-dispatch")]
+extern crate std;
+
+#[cfg(feature = "runtime-dispatch")]
+pub mod hardware;
+
+mod pool;
+pub use pool::{
+    AlignedPool, BorrowedBatch, BorrowedGroup, BorrowedPoolLease, PoolError, PoolLease,
+};
 
 use alloc::alloc::{alloc_zeroed, dealloc};
 use core::{alloc::Layout, fmt, ptr::NonNull, slice};

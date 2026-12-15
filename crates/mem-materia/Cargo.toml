@@ -9,6 +9,7 @@ repository.workspace = true
 [features]
 default = []
 native = ["dep:mem-materia-backend-native"]
+runtime-dispatch = ["native", "mem-materia-backend-native/runtime-dispatch"]
 
 [dependencies]
 mem-materia-core.workspace = true
