@@ -303,9 +303,11 @@ Each domain owns its local `Capability` flags and `CapabilityProvider` port
 in its platform crate. Use the same architecture pattern across domains,
 not a shared hardware library or a cross-domain public type identity.
 A backend reports only usable capabilities; it may reuse lower-layer
-observations by explicitly mapping flags into its own type. Materia owns
-the CPU/OS instruction detection used by Async. Async imports that snapshot
-in its native backend and probes only additional runtime-specific facts.
+observations by explicitly mapping flags into its own type. Materia reports only instructions needed by its memory kernels. Async
+maps only the intersection needed by its own kernels and detects only
+additional capabilities it actually uses. SDK alone composes all domains;
+it re-exports original domain types and adapts providers to one query API.
+Intermediate libraries must not import unrelated domain capabilities.
 No CPU re-probe for inherited flags, no dependencies from Core to Platform
 or from Materia to Async, and no new external hardware crate. Feature
 availability does not determine speed: prioritize measured kernels, cache

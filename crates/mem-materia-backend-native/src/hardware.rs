@@ -1,6 +1,6 @@
 //! Native CPU/OS feature detection, available with runtime-dispatch.
 
-use mem_materia_platform::{Capability, CapabilityProvider};
+pub use mem_materia_platform::{Capability, CapabilityProvider};
 use std::sync::OnceLock;
 
 static FEATURES: OnceLock<Capability> = OnceLock::new();
@@ -35,9 +35,6 @@ fn detect() -> Capability {
         };
     }
     detect!("sse2", SSE2);
-    detect!("ssse3", SSSE3);
-    detect!("sse4.1", SSE41);
-    detect!("sse4.2", SSE42);
     detect!("avx", AVX);
     detect!("avx2", AVX2);
     detect!("avx512f", AVX512F);
@@ -46,8 +43,6 @@ fn detect() -> Capability {
     detect!("bmi1", BMI1);
     detect!("bmi2", BMI2);
     detect!("popcnt", POPCNT);
-    detect!("aes", X86_AES);
-    detect!("pclmulqdq", PCLMULQDQ);
     features
 }
 
@@ -56,12 +51,6 @@ fn detect() -> Capability {
     let mut features = Capability::NONE;
     if std::arch::is_aarch64_feature_detected!("neon") {
         features = features.union(Capability::NEON);
-    }
-    if std::arch::is_aarch64_feature_detected!("aes") {
-        features = features.union(Capability::ARM_AES);
-    }
-    if std::arch::is_aarch64_feature_detected!("crc") {
-        features = features.union(Capability::ARM_CRC32);
     }
     features
 }

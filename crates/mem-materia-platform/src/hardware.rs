@@ -15,12 +15,6 @@ impl Capability {
     pub const NONE: Self = Self(0);
     /// x86 SSE2 (128-bit vectors).
     pub const SSE2: Self = Self(1 << 0);
-    /// x86 SSSE3.
-    pub const SSSE3: Self = Self(1 << 1);
-    /// x86 SSE4.1.
-    pub const SSE41: Self = Self(1 << 2);
-    /// x86 SSE4.2.
-    pub const SSE42: Self = Self(1 << 3);
     /// x86 AVX (OS-enabled YMM state).
     pub const AVX: Self = Self(1 << 4);
     /// x86 AVX2.
@@ -37,16 +31,8 @@ impl Capability {
     pub const BMI2: Self = Self(1 << 10);
     /// x86 population count.
     pub const POPCNT: Self = Self(1 << 11);
-    /// x86 AES instructions.
-    pub const X86_AES: Self = Self(1 << 12);
-    /// x86 carryless multiplication.
-    pub const PCLMULQDQ: Self = Self(1 << 13);
     /// AArch64 Advanced SIMD.
     pub const NEON: Self = Self(1 << 14);
-    /// AArch64 AES instructions.
-    pub const ARM_AES: Self = Self(1 << 15);
-    /// AArch64 CRC instructions.
-    pub const ARM_CRC32: Self = Self(1 << 16);
 
     /// Combines independent requirements.
     pub const fn union(self, other: Self) -> Self {

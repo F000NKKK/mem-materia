@@ -190,3 +190,7 @@ snapshot. Async's native backend maps the reported CPU capabilities to
 its local flags and probes only additional runtime-specific capabilities.
 No new shared library or reverse dependency. This follows the Net Lattice
 capability pattern; shared architecture does not imply shared type identity.
+
+Only memory and bitmap-kernel capabilities are modeled here. AES, CRC and
+other unrelated protocol instructions are intentionally absent. Flag values
+are domain-local; consumers map by named capability, not integer casts.
