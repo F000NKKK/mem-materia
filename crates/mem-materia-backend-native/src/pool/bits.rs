@@ -27,7 +27,10 @@ pub(super) fn select(free: usize, limit: usize) -> usize {
     }
 }
 
-#[cfg(any(test, not(all(target_arch = "x86_64", target_feature = "bmi2", not(miri)))))]
+#[cfg(any(
+    test,
+    not(all(target_arch = "x86_64", target_feature = "bmi2", not(miri)))
+))]
 #[inline]
 fn portable(free: usize, limit: usize) -> usize {
     if limit == 0 || free == 0 {

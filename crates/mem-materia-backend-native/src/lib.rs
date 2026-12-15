@@ -6,7 +6,9 @@
 extern crate alloc;
 
 mod pool;
-pub use pool::{AlignedPool, BorrowedBatch, BorrowedGroup, BorrowedPoolLease, PoolError, PoolLease};
+pub use pool::{
+    AlignedPool, BorrowedBatch, BorrowedGroup, BorrowedPoolLease, PoolError, PoolLease,
+};
 
 use alloc::alloc::{alloc_zeroed, dealloc};
 use core::{alloc::Layout, fmt, ptr::NonNull, slice};

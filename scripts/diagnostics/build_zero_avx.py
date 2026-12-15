@@ -10,7 +10,7 @@ root = Path(__file__).resolve().parents[2]
 source = root / "crates/mem-materia-backend-native/examples/zero_avx_bench.rs"
 out = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/materia-avx").resolve()
 out.mkdir(parents=True, exist_ok=True)
-assembly = re.search(r'global_asm!\(r#"\n(.*?)"#\);', source.read_text(), re.S)
+assembly = re.search(r'global_asm!\(\s*r#"\n(.*?)"#\s*\);', source.read_text(), re.S)
 if not assembly:
     raise SystemExit("assembly not found")
 asm = out / "zero_kernels.S"

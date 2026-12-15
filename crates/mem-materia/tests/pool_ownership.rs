@@ -29,7 +29,6 @@ fn split_views_keep_pool_credit_until_last_owner_drops() {
     assert_eq!(lease.as_ref(), &[0; 64]);
 }
 
-
 #[test]
 fn borrowed_chain_split_keeps_credit_until_final_scoped_view() {
     let pool = AlignedPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap();

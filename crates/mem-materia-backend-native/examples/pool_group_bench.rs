@@ -41,9 +41,11 @@ fn run(pool: &AlignedPool, width: usize, grouped: bool) -> f64 {
 fn main() {
     println!("bytes,width,batch_ns,group_ns,speedup");
     for bytes in [64, 512, 4096] {
-        let pool =
-            AlignedPool::new(Layout::from_size_align(bytes, 64).unwrap(), usize::BITS as usize)
-                .unwrap();
+        let pool = AlignedPool::new(
+            Layout::from_size_align(bytes, 64).unwrap(),
+            usize::BITS as usize,
+        )
+        .unwrap();
         for width in [1, 4, 8, 16, 32, 64] {
             if width > pool.capacity() {
                 continue;

@@ -4,7 +4,8 @@
 mod x86 {
     use std::{arch::global_asm, hint::black_box, ptr, time::Instant};
 
-    global_asm!(r#"
+    global_asm!(
+        r#"
 .text
 .p2align 4
 .globl materia_zero_sse2
@@ -198,7 +199,8 @@ materia_zero_avx512_skip_tail:
     vzeroupper
     ret
 .size materia_zero_avx512_skip_tail, .-materia_zero_avx512_skip_tail
-"#);
+"#
+    );
 
     type Kernel = unsafe extern "C" fn(*mut u8, usize);
 
@@ -251,12 +253,11 @@ materia_zero_avx512_skip_tail:
     }
 
     pub fn run() {
-        let mut kernels: Vec<(&str, Kernel)> =
-            vec![
-                ("portable", portable),
-                ("sse2", materia_zero_sse2),
-                ("sse2_skip_tail", materia_zero_sse2_skip_tail),
-            ];
+        let mut kernels: Vec<(&str, Kernel)> = vec![
+            ("portable", portable),
+            ("sse2", materia_zero_sse2),
+            ("sse2_skip_tail", materia_zero_sse2_skip_tail),
+        ];
         if std::is_x86_feature_detected!("avx2") {
             kernels.push(("avx256", materia_zero_avx256));
             kernels.push(("avx256_skip_tail", materia_zero_avx256_skip_tail));
@@ -265,7 +266,10 @@ materia_zero_avx512_skip_tail:
             kernels.push(("avx512", materia_zero_avx512));
             kernels.push(("avx512_skip_tail", materia_zero_avx512_skip_tail));
         }
-        eprintln!("detected kernels: {:?}", kernels.iter().map(|(name, _)| name).collect::<Vec<_>>());
+        eprintln!(
+            "detected kernels: {:?}",
+            kernels.iter().map(|(name, _)| name).collect::<Vec<_>>()
+        );
         for &(_, kernel) in &kernels {
             validate(kernel);
         }
@@ -276,7 +280,11 @@ materia_zero_avx512_skip_tail:
                     continue;
                 }
                 let stride = len.div_ceil(64) * 64;
-                let blocks = if mode == "warm" { 1 } else { (16 * 1024 * 1024 / stride).max(1) };
+                let blocks = if mode == "warm" {
+                    1
+                } else {
+                    (16 * 1024 * 1024 / stride).max(1)
+                };
                 for offset in [0, 1, 31] {
                     let mut storage = vec![0xa5; stride * blocks + 128];
                     let start = aligned_offset(&storage) + offset;

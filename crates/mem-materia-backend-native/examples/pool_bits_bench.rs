@@ -49,10 +49,7 @@ fn main() {
     let dense: Vec<_> = (0..WORDS)
         .map(|i| usize::MAX << (i % (usize::BITS as usize / 4)))
         .collect();
-    let sparse: Vec<_> = random
-        .iter()
-        .map(|mask| mask & (usize::MAX / 3))
-        .collect();
+    let sparse: Vec<_> = random.iter().map(|mask| mask & (usize::MAX / 3)).collect();
     for (name, masks) in [("dense", dense), ("random", random), ("sparse", sparse)] {
         for limit in [1, 4, 8, 16, 32, 64] {
             for &mask in &masks {
@@ -64,7 +61,10 @@ fn main() {
             measure::<true>(&masks, limit);
             for i in 0..7 {
                 let (old, new) = if i % 2 == 0 {
-                    (measure::<false>(&masks, limit), measure::<true>(&masks, limit))
+                    (
+                        measure::<false>(&masks, limit),
+                        measure::<true>(&masks, limit),
+                    )
                 } else {
                     let new = measure::<true>(&masks, limit);
                     (measure::<false>(&masks, limit), new)

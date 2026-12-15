@@ -1,12 +1,6 @@
 //! Concurrent pool acquisition; thread construction is outside the timed interval.
 
-use std::{
-    alloc::Layout,
-    hint::black_box,
-    sync::Barrier,
-    thread,
-    time::Instant,
-};
+use std::{alloc::Layout, hint::black_box, sync::Barrier, thread, time::Instant};
 
 use mem_materia_backend_native::{AlignedPool, PoolError};
 
@@ -52,7 +46,10 @@ fn run(pool: &AlignedPool, workers: usize, near: bool) -> (f64, usize) {
         start.wait();
         finish.wait();
         let elapsed = time.elapsed().as_secs_f64() * 1e9 / (PER_WORKER * workers) as f64;
-        let retries = handles.into_iter().map(|handle| handle.join().unwrap()).sum();
+        let retries = handles
+            .into_iter()
+            .map(|handle| handle.join().unwrap())
+            .sum();
         (elapsed, retries)
     })
 }

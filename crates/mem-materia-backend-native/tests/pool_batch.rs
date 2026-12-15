@@ -119,14 +119,24 @@ fn concurrent_batches_and_single_leases_never_overlap() {
                     let mut held: Vec<_> = batch.take(4).collect();
                     held.push(pool.try_borrow_near(worker * bits).unwrap());
                     for lease in &mut held {
-                        assert!(active.lock().unwrap().insert(lease.as_ref().as_ptr() as usize));
+                        assert!(
+                            active
+                                .lock()
+                                .unwrap()
+                                .insert(lease.as_ref().as_ptr() as usize)
+                        );
                         assert_eq!(lease.as_ref(), &[0; 17]);
                         lease.as_mut().fill((worker + round) as u8);
                     }
                     barrier.wait();
                     for lease in &held {
                         assert_eq!(lease.as_ref(), &[(worker + round) as u8; 17]);
-                        assert!(active.lock().unwrap().remove(&(lease.as_ref().as_ptr() as usize)));
+                        assert!(
+                            active
+                                .lock()
+                                .unwrap()
+                                .remove(&(lease.as_ref().as_ptr() as usize))
+                        );
                     }
                     drop(held);
                     barrier.wait();

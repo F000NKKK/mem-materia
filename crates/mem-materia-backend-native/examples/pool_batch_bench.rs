@@ -1,10 +1,6 @@
 //! Compare individual and batched reservations with equal buffer ownership.
-use std::{
-    alloc::Layout,
-    hint::black_box,
-    time::Instant,
-};
 use mem_materia_backend_native::{AlignedPool, BorrowedPoolLease};
+use std::{alloc::Layout, hint::black_box, time::Instant};
 
 const COUNT: usize = 65_536;
 
@@ -40,8 +36,11 @@ fn run(pool: &AlignedPool, width: usize, batch: bool) -> f64 {
 fn main() {
     println!("bytes,width,single_ns,batch_ns,speedup");
     for bytes in [64, 512, 4096] {
-        let pool = AlignedPool::new(Layout::from_size_align(bytes, 64).unwrap(), usize::BITS as usize)
-            .unwrap();
+        let pool = AlignedPool::new(
+            Layout::from_size_align(bytes, 64).unwrap(),
+            usize::BITS as usize,
+        )
+        .unwrap();
         for width in [1, 4, 8, 16, 32, 64] {
             if width > pool.capacity() {
                 continue;

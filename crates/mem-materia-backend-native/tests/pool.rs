@@ -196,11 +196,7 @@ fn hinted_scan_wraps_and_never_uses_invalid_bits() {
 fn independent_word_hints_preserve_ownership_under_churn() {
     const WORKERS: usize = 4;
     let bits = usize::BITS as usize;
-    let pool = AlignedPool::new(
-        Layout::from_size_align(17, 64).unwrap(),
-        WORKERS * bits,
-    )
-    .unwrap();
+    let pool = AlignedPool::new(Layout::from_size_align(17, 64).unwrap(), WORKERS * bits).unwrap();
     let start = Barrier::new(WORKERS);
     let active = Mutex::new(HashSet::new());
     std::thread::scope(|scope| {
@@ -231,7 +227,6 @@ fn independent_word_hints_preserve_ownership_under_churn() {
     drop(all);
     assert!(active.lock().unwrap().is_empty());
 }
-
 
 #[test]
 fn borrowed_and_owned_leases_share_one_credit_map() {

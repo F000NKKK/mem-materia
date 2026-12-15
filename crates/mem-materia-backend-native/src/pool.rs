@@ -172,7 +172,9 @@ impl AlignedPool {
     /// performed by successful checkout or release.
     pub fn new(layout: Layout, capacity: usize) -> Result<Self, PoolError> {
         let stride = layout.pad_to_align().size();
-        let size = stride.checked_mul(capacity).ok_or(PoolError::InvalidLayout)?;
+        let size = stride
+            .checked_mul(capacity)
+            .ok_or(PoolError::InvalidLayout)?;
         let slab_layout =
             Layout::from_size_align(size, layout.align()).map_err(|_| PoolError::InvalidLayout)?;
         let words = capacity.div_ceil(BITS);
@@ -245,7 +247,10 @@ impl AlignedPool {
     /// Borrows a slot starting at the bitmap word containing the hint.
     ///
     /// Like try_acquire_near, this is a search hint, not a reservation.
-    pub fn try_borrow_near(&self, preferred_slot: usize) -> Result<BorrowedPoolLease<'_>, PoolError> {
+    pub fn try_borrow_near(
+        &self,
+        preferred_slot: usize,
+    ) -> Result<BorrowedPoolLease<'_>, PoolError> {
         self.borrow_from(self.0.preferred_word(preferred_slot)?)
     }
 
@@ -294,7 +299,9 @@ impl AlignedPool {
         let (word, remaining) = if limit == 0 {
             (0, 0)
         } else {
-            self.0.claim_batch(start, limit).ok_or(PoolError::Exhausted)?
+            self.0
+                .claim_batch(start, limit)
+                .ok_or(PoolError::Exhausted)?
         };
         Ok(BorrowedBatch {
             pool: self,
@@ -414,10 +421,7 @@ impl AsMut<[u8]> for BorrowedPoolLease<'_> {
         // SAFETY: the lease exclusively owns the slot. Its mutable borrow
         // excludes other views through this lease; other slots are disjoint.
         unsafe {
-            slice::from_raw_parts_mut(
-                self.pool.0.pointer(self.index),
-                self.pool.0.layout.size(),
-            )
+            slice::from_raw_parts_mut(self.pool.0.pointer(self.index), self.pool.0.layout.size())
         }
     }
 }
