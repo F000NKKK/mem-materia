@@ -22,6 +22,7 @@
    Skips read range metadata only; advancing to the end does not traverse the chain.
    A scalar read borrows each segment it touches once, including a split word.
    Fixed-width fields can be read into a stack array without flattening or allocating.
+   Variable-width reads reuse the caller’s slice and leave it untouched on short input.
    It never flattens the sequence. Small scalar reads are value copies.
 5. The native heap backend guarantees requested alignment and initialized bytes.
    Future receive-specific uninitialized storage must expose only committed bytes.

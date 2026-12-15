@@ -345,20 +345,53 @@ impl<'a, B: AsRef<[u8]>> Cursor<'a, B> {
             return Some(*array);
         }
 
-        // Copy each touched span once. The preflight guarantees that the
-        // immutable chain has enough data for every remaining output byte.
-        let mut chunk = first;
-        let mut rest = output.as_mut_slice();
+        self.copy_spans(first, &mut output);
+        Some(output)
+    }
+
+    /// Reads exactly `output.len()` bytes into a caller-provided slice.
+    ///
+    /// Insufficient input leaves both the cursor and output unchanged.
+    /// Empty output succeeds without touching storage. No allocation or
+    /// flattening is performed, even when the range spans several segments.
+    ///
+    /// ```
+    /// use mem_materia_core::{BufferChain, Segment};
+    ///
+    /// let mut chain = BufferChain::new(4, 2);
+    /// chain.push(Segment::new(&b"ab"[..])).unwrap();
+    /// chain.push(Segment::new(&b"cd"[..])).unwrap();
+    /// let mut cursor = chain.cursor();
+    /// let mut output = [0; 3];
+    /// cursor.read_exact_into(&mut output).unwrap();
+    /// assert_eq!(&output, b"abc");
+    /// assert!(cursor.read_exact_into(&mut output).is_err());
+    /// assert_eq!(&output, b"abc");
+    /// assert_eq!(cursor.remaining(), 1);
+    /// ```
+    pub fn read_exact_into(&mut self, output: &mut [u8]) -> Result<(), RangeError> {
+        if output.len() > self.remaining {
+            return Err(RangeError);
+        }
+        if !output.is_empty() {
+            self.copy_spans(self.chunk(), output);
+        }
+        Ok(())
+    }
+
+    // The destination is nonempty and the immutable chain has at least
+    // that many bytes. Each touched owner is borrowed once.
+    fn copy_spans(&mut self, mut chunk: &'a [u8], mut output: &mut [u8]) {
         loop {
-            let count = rest.len().min(chunk.len());
+            let count = output.len().min(chunk.len());
             debug_assert_ne!(count, 0);
-            let (prefix, tail) = rest.split_at_mut(count);
+            let (prefix, tail) = output.split_at_mut(count);
             prefix.copy_from_slice(&chunk[..count]);
             self.consume_chunk(count, chunk.len());
             if tail.is_empty() {
-                return Some(output);
+                return;
             }
-            rest = tail;
+            output = tail;
             chunk = self.chunk();
         }
     }
@@ -670,6 +703,46 @@ mod tests {
         assert_eq!(cursor.read_u8(), bytes.last().copied());
         assert_eq!(cursor.remaining(), 0);
         assert!(cursor.chunk().is_empty());
+    }
+
+    #[test]
+    fn cursor_read_into_matches_all_eight_byte_partitions_and_preserves_output_on_failure() {
+        let bytes = *b"abcdefgh";
+        for mask in 0..(1 << (bytes.len() - 1)) {
+            let mut chain = BufferChain::new(bytes.len(), bytes.len());
+            let mut start = 0;
+            for end in 1..=bytes.len() {
+                if end == bytes.len() || mask & (1 << (end - 1)) != 0 {
+                    chain.push(Segment::new(&bytes[start..end])).unwrap();
+                    start = end;
+                }
+            }
+            for start in 0..=bytes.len() {
+                for len in 0..=bytes.len() + 1 {
+                    let mut cursor = chain.cursor();
+                    cursor.advance(start).unwrap();
+                    let mut output = [0xa5; 11];
+                    let result = cursor.read_exact_into(&mut output[1..1 + len]);
+                    let got = if let Some(expected) = bytes.get(start..start + len) {
+                        assert_eq!(result, Ok(()));
+                        assert_eq!(&output[1..1 + len], expected);
+                        assert_eq!(output[0], 0xa5);
+                        assert!(output[1 + len..].iter().all(|&b| b == 0xa5));
+                        len
+                    } else {
+                        assert_eq!(result, Err(RangeError));
+                        assert_eq!(output, [0xa5; 11]);
+                        0
+                    };
+                    assert_eq!(cursor.remaining(), bytes.len() - start - got);
+                    assert_eq!(cursor.read_u8(), bytes.get(start + got).copied());
+                }
+            }
+        }
+        let empty: BufferChain<&[u8]> = BufferChain::new(0, 0);
+        let mut cursor = empty.cursor();
+        assert_eq!(cursor.read_exact_into(&mut []), Ok(()));
+        assert_eq!(cursor.read_exact_into(&mut [0]), Err(RangeError));
     }
 
     #[test]
