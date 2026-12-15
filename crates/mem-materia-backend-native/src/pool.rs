@@ -87,6 +87,34 @@ impl Inner {
         }
         None
     }
+
+    fn preferred_word(&self, preferred_slot: usize) -> Result<usize, PoolError> {
+        if self.capacity == 0 {
+            return Err(PoolError::Exhausted);
+        }
+        Ok((preferred_slot % self.capacity) / BITS)
+    }
+
+    // Private caller must own the bit for index and have no live byte views.
+    unsafe fn zero_slot(&self, index: usize) {
+        // SAFETY: the caller holds exclusive ownership of the slot, and
+        // layout and slab bounds were checked at construction.
+        unsafe { ptr::write_bytes(self.pointer(index), 0, self.layout.size()) };
+    }
+
+    // Private caller must own an initialized slot for the entire borrow.
+    unsafe fn slot_ref(&self, index: usize) -> &[u8] {
+        // SAFETY: the caller keeps the initialized slot reserved.
+        unsafe { slice::from_raw_parts(self.pointer(index), self.layout.size()) }
+    }
+
+    fn release(&self, index: usize) {
+        let bit = 1 << (index % BITS);
+        let previous = self.occupied[index / BITS]
+            .0
+            .fetch_and(!bit, Ordering::Release);
+        debug_assert_ne!(previous & bit, 0, "lease released twice");
+    }
 }
 
 /// A cloneable fixed-layout pool of aligned, zero-initialized byte regions.
@@ -170,12 +198,36 @@ impl AlignedPool {
     /// guarantee. Independent producers can use different word-sized groups
     /// to reduce contention without allocating per-producer state.
     pub fn try_acquire_near(&self, preferred_slot: usize) -> Result<PoolLease, PoolError> {
-        if self.0.capacity == 0 {
-            return Err(PoolError::Exhausted);
-        }
-        let start = (preferred_slot % self.0.capacity) / BITS;
+        let start = self.0.preferred_word(preferred_slot)?;
         let index = self.0.claim_from(start).ok_or(PoolError::Exhausted)?;
         Ok(self.make_lease(index))
+    }
+
+    /// Borrows a slot without incrementing the pool's Arc strong count.
+    ///
+    /// The lease cannot outlive this pool handle. It can move between scoped
+    /// threads and be used as a buffer owner within that lifetime.
+    pub fn try_borrow(&self) -> Result<BorrowedPoolLease<'_>, PoolError> {
+        self.borrow_from(0)
+    }
+
+    /// Borrows a slot starting at the bitmap word containing the hint.
+    ///
+    /// Like try_acquire_near, this is a search hint, not a reservation.
+    pub fn try_borrow_near(
+        &self,
+        preferred_slot: usize,
+    ) -> Result<BorrowedPoolLease<'_>, PoolError> {
+        self.borrow_from(self.0.preferred_word(preferred_slot)?)
+    }
+
+    #[inline]
+    fn borrow_from(&self, start: usize) -> Result<BorrowedPoolLease<'_>, PoolError> {
+        let index = self.0.claim_from(start).ok_or(PoolError::Exhausted)?;
+        let lease = BorrowedPoolLease { pool: self, index };
+        // SAFETY: the acquired bit belongs exclusively to this lease.
+        unsafe { self.0.zero_slot(index) };
+        Ok(lease)
     }
 
     #[inline]
@@ -187,9 +239,7 @@ impl AlignedPool {
         // SAFETY: the successful CAS exclusively owns this slot, which is
         // disjoint from all other nonempty slots. Acquire synchronizes with
         // prior release; layout and slab bounds were checked at construction.
-        unsafe {
-            ptr::write_bytes(lease.pointer(), 0, lease.inner.layout.size());
-        }
+        unsafe { lease.inner.zero_slot(index) };
         lease
     }
 }
@@ -234,7 +284,7 @@ impl AsRef<[u8]> for PoolLease {
     fn as_ref(&self) -> &[u8] {
         // SAFETY: the owned bit reserves initialized storage for this lease.
         // The lifetime of the returned slice is bounded by the lease borrow.
-        unsafe { slice::from_raw_parts(self.pointer(), self.inner.layout.size()) }
+        unsafe { self.inner.slot_ref(self.index) }
     }
 }
 
@@ -248,10 +298,86 @@ impl AsMut<[u8]> for PoolLease {
 
 impl Drop for PoolLease {
     fn drop(&mut self) {
-        let bit = 1 << (self.index % BITS);
-        let previous = self.inner.occupied[self.index / BITS]
-            .0
-            .fetch_and(!bit, Ordering::Release);
-        debug_assert_ne!(previous & bit, 0, "lease released twice");
+        self.inner.release(self.index);
+    }
+}
+
+
+/// Exclusive slot ownership borrowed from an existing pool handle.
+///
+/// Acquiring and dropping this lease do not touch the Arc strong count.
+/// Use an owned PoolLease instead when the buffer must outlive the handle.
+pub struct BorrowedPoolLease<'a> {
+    pool: &'a AlignedPool,
+    index: usize,
+}
+
+impl fmt::Debug for BorrowedPoolLease<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BorrowedPoolLease")
+            .field("layout", &self.pool.layout())
+            .field("slot", &self.index)
+            .finish_non_exhaustive()
+    }
+}
+
+impl AsRef<[u8]> for BorrowedPoolLease<'_> {
+    fn as_ref(&self) -> &[u8] {
+        // SAFETY: the bit is reserved and initialized until this lease drops.
+        unsafe { self.pool.0.slot_ref(self.index) }
+    }
+}
+
+impl AsMut<[u8]> for BorrowedPoolLease<'_> {
+    fn as_mut(&mut self) -> &mut [u8] {
+        // SAFETY: the lease exclusively owns the slot. Its mutable borrow
+        // excludes other views through this lease; other slots are disjoint.
+        unsafe {
+            slice::from_raw_parts_mut(
+                self.pool.0.pointer(self.index),
+                self.pool.0.layout.size(),
+            )
+        }
+    }
+}
+
+impl Drop for BorrowedPoolLease<'_> {
+    fn drop(&mut self) {
+        self.pool.0.release(self.index);
+    }
+}
+
+impl BorrowedPoolLease<'_> {
+    /// Transfers the same slot credit to an independently owned lease.
+    ///
+    /// Clones the pool Arc once, without zeroing, copying or freeing the slot.
+    pub fn into_owned(self) -> PoolLease {
+        let owned = PoolLease {
+            inner: Arc::clone(&self.pool.0),
+            index: self.index,
+        };
+        // The owned lease now releases the bit instead of the borrowed one.
+        core::mem::forget(self);
+        owned
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn borrowed_checkout_does_not_change_arc_count() {
+        let pool = AlignedPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap();
+        for _ in 0..128 {
+            let lease = pool.try_borrow().unwrap();
+            assert_eq!(Arc::strong_count(&pool.0), 1);
+            drop(lease);
+            assert_eq!(Arc::strong_count(&pool.0), 1);
+        }
+        let owned = pool.try_borrow().unwrap().into_owned();
+        assert_eq!(Arc::strong_count(&pool.0), 2);
+        drop(owned);
+        assert_eq!(Arc::strong_count(&pool.0), 1);
     }
 }

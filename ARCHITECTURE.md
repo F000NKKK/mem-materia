@@ -103,3 +103,12 @@ on machines with matching cache lines. Padding bits in the last word are
 permanently occupied; they cannot be claimed. Metadata costs 64 bytes per
 word instead of one machine word, so measure both latency and retained
 memory. Ordinary acquisition still starts at the first word.
+
+## Borrowed pool leases
+
+Short-lived consumers may borrow a slot using try_borrow or try_borrow_near.
+The lease borrows the pool handle, so no Arc increment/decrement is needed
+on checkout or drop. The same occupancy bits govern both lease kinds.
+into_owned transfers the slot without release or zeroing, cloning the Arc
+once. The borrow lifetime bounds use in shared BufferChain views and scoped
+threads. StorageProvider continues to return independently owned PoolLease.

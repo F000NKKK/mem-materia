@@ -28,3 +28,25 @@ fn split_views_keep_pool_credit_until_last_owner_drops() {
     assert_eq!(lease.as_ref().as_ptr(), pointer);
     assert_eq!(lease.as_ref(), &[0; 64]);
 }
+
+
+#[test]
+fn borrowed_chain_split_keeps_credit_until_final_scoped_view() {
+    let pool = AlignedPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap();
+    let mut lease = pool.try_borrow().unwrap();
+    lease.as_mut().fill(23);
+    let address = lease.as_ref().as_ptr();
+    let mut chain = BufferChain::new(64, 2);
+    chain.push(Segment::new(lease)).unwrap();
+    let prefix = chain.take_prefix(32).unwrap();
+    assert_eq!(prefix.chunks().next().unwrap().as_ptr(), address);
+    assert_eq!(pool.try_borrow().unwrap_err(), PoolError::Exhausted);
+    std::thread::scope(|scope| {
+        scope.spawn(move || drop(chain)).join().unwrap();
+        assert_eq!(pool.try_acquire().unwrap_err(), PoolError::Exhausted);
+        scope.spawn(move || drop(prefix)).join().unwrap();
+    });
+    let lease = pool.try_borrow().unwrap();
+    assert_eq!(lease.as_ref().as_ptr(), address);
+    assert_eq!(lease.as_ref(), &[0; 64]);
+}

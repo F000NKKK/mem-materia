@@ -231,3 +231,85 @@ fn independent_word_hints_preserve_ownership_under_churn() {
     drop(all);
     assert!(active.lock().unwrap().is_empty());
 }
+
+
+#[test]
+fn borrowed_and_owned_leases_share_one_credit_map() {
+    let pool = AlignedPool::new(Layout::from_size_align(17, 64).unwrap(), 2).unwrap();
+    let mut borrowed = pool.try_borrow().unwrap();
+    let address = borrowed.as_ref().as_ptr();
+    borrowed.as_mut().fill(42);
+    let other = pool.try_acquire().unwrap();
+    assert_eq!(pool.try_borrow().unwrap_err(), PoolError::Exhausted);
+    let owned = borrowed.into_owned();
+    assert_eq!(owned.as_ref().as_ptr(), address);
+    assert_eq!(owned.as_ref(), &[42; 17]);
+    assert_eq!(pool.try_acquire().unwrap_err(), PoolError::Exhausted);
+    drop(owned);
+    let again = pool.try_borrow_near(usize::MAX).unwrap();
+    assert_eq!(again.as_ref().as_ptr(), address);
+    assert_eq!(again.as_ref(), &[0; 17]);
+    drop((again, other));
+}
+
+#[test]
+fn borrowed_lease_crosses_scoped_threads_and_releases_on_unwind() {
+    let pool = AlignedPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap();
+    let mut lease = pool.try_borrow().unwrap();
+    lease.as_mut().fill(99);
+    std::thread::scope(|scope| {
+        let result = scope
+            .spawn(move || {
+                assert_eq!(lease.as_ref(), &[99; 64]);
+                lease.as_mut().fill(71);
+                panic!("borrowed lease owner panicked");
+            })
+            .join();
+        assert!(result.is_err());
+    });
+    let lease = pool.try_borrow().unwrap();
+    assert_eq!(lease.as_ref(), &[0; 64]);
+}
+
+#[test]
+fn borrowed_and_owned_producers_use_disjoint_slots() {
+    const WORKERS: usize = 4;
+    let bits = usize::BITS as usize;
+    let pool = AlignedPool::new(Layout::from_size_align(33, 64).unwrap(), WORKERS * bits).unwrap();
+    let barrier = Barrier::new(WORKERS);
+    let active = Mutex::new(HashSet::new());
+    std::thread::scope(|scope| {
+        for worker in 0..WORKERS {
+            let pool = &pool;
+            let barrier = &barrier;
+            let active = &active;
+            scope.spawn(move || {
+                for round in 0..256 {
+                    barrier.wait();
+                    let mut lease = pool.try_borrow_near(worker * bits).unwrap();
+                    let address = lease.as_ref().as_ptr() as usize;
+                    assert!(active.lock().unwrap().insert(address));
+                    assert_eq!(lease.as_ref(), &[0; 33]);
+                    lease.as_mut().fill(worker as u8 + 1);
+                    barrier.wait();
+                    if round % 2 == 0 {
+                        let owned = lease.into_owned();
+                        assert_eq!(owned.as_ref(), &[worker as u8 + 1; 33]);
+                        assert!(active.lock().unwrap().remove(&address));
+                        drop(owned);
+                    } else {
+                        assert_eq!(lease.as_ref(), &[worker as u8 + 1; 33]);
+                        assert!(active.lock().unwrap().remove(&address));
+                        drop(lease);
+                    }
+                }
+            });
+        }
+    });
+    assert!(active.lock().unwrap().is_empty());
+    let held: Vec<_> = (0..pool.capacity())
+        .map(|_| pool.try_borrow().unwrap())
+        .collect();
+    assert_eq!(pool.try_acquire().unwrap_err(), PoolError::Exhausted);
+    drop(held);
+}
