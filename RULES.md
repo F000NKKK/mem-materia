@@ -296,3 +296,13 @@ decision, not a preferred spelling of a loop.
 
 Repository-specific rules remain applicable; reconcile conflicts explicitly
 rather than silently overriding established contracts.
+
+### Domain-local capability providers
+
+Every domain defines only the capability flags its own kernels or provider
+ports need. Native backends export trusted CPU/OS observations; consumers
+map their required intersection by named flags instead of sharing raw masks
+or repeating detection. SDK alone composes enabled domain providers. No
+shared hardware crate, reverse dependency or unrelated capabilities in
+intermediate libraries. Availability is not performance policy; choose
+measured kernels and never authorize unsafe instructions with synthetic flags.

@@ -50,7 +50,19 @@ jobs:
       - run: cargo miri test -p mem-materia-backend-native --test pool
       - run: cargo miri test -p mem-materia-backend-native --test pool_batch
       - run: cargo miri test -p mem-materia-backend-native --test pool_group
+      - run: cargo miri test -p mem-materia-backend-native --test pool_stress
       - run: cargo miri test -p mem-materia-backend-native --lib pool::zero::tests
       - run: cargo miri test -p mem-materia-backend-native --lib pool::bits::tests
       - run: cargo miri test -p mem-materia-backend-native --features runtime-dispatch --lib pool::dispatch::tests
       - run: cargo miri test -p mem-materia --features native --test pool_ownership
+
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.85"
+      - run: cargo check --workspace --no-default-features
+      - run: cargo test --workspace --all-features
+      - run: cargo check --workspace --all-targets --all-features
