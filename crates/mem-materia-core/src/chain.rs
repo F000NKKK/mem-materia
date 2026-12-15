@@ -248,15 +248,26 @@ impl<'a, B: AsRef<[u8]>> Cursor<'a, B> {
             .map_or(&[], |segment| &segment.as_ref()[self.offset..])
     }
 
-    /// Advances across segments, preserving position on invalid input.
+    /// Advances using segment range metadata, without touching payload bytes.
+    /// Invalid input leaves the position unchanged.
     pub fn advance(&mut self, count: usize) -> Result<(), RangeError> {
         if count > self.remaining {
             return Err(RangeError);
         }
+        if count == 0 {
+            return Ok(());
+        }
+        if count == self.remaining {
+            self.segment = self.chain.segment_count();
+            self.offset = 0;
+            self.remaining = 0;
+            return Ok(());
+        }
         let mut left = count;
         self.remaining -= count;
         while left != 0 {
-            let available = self.chunk().len();
+            let segment = self.chain.segment(self.segment).expect("cursor before end");
+            let available = segment.len() - self.offset;
             if left < available {
                 self.offset += left;
                 break;
@@ -475,6 +486,78 @@ mod tests {
         assert!(empty.is_empty());
         assert_eq!(chain.tail.capacity(), capacity);
         assert_eq!(empty.tail.capacity(), 0);
+    }
+
+    #[test]
+    fn cursor_skips_owned_and_shared_bytes_without_reading_storage() {
+        use core::cell::Cell;
+
+        #[derive(Debug)]
+        struct Metered<'a>(&'a Cell<usize>, [u8; 4]);
+
+        impl AsRef<[u8]> for Metered<'_> {
+            fn as_ref(&self) -> &[u8] {
+                self.0.set(self.0.get() + 1);
+                &self.1
+            }
+        }
+
+        let reads = Cell::new(0);
+        let mut chain = BufferChain::new(8, 2);
+        chain.push(Segment::new(Metered(&reads, *b"abcd"))).unwrap();
+        chain
+            .push(Segment::Shared(crate::SharedBuffer::new(Metered(
+                &reads, *b"efgh",
+            ))))
+            .unwrap();
+        let mut cursor = chain.cursor();
+        reads.set(0);
+        cursor.advance(1).unwrap();
+        assert_eq!(cursor.advance(usize::MAX), Err(RangeError));
+        cursor.advance(4).unwrap();
+        assert_eq!(reads.get(), 0);
+        assert_eq!(cursor.read_u8(), Some(b'f'));
+        assert_eq!(reads.get(), 1);
+        cursor.advance(2).unwrap();
+        assert_eq!(cursor.remaining(), 0);
+        assert!(cursor.chunk().is_empty());
+        assert_eq!(cursor.advance(0), Ok(()));
+        assert_eq!(cursor.advance(1), Err(RangeError));
+        assert_eq!(reads.get(), 1);
+    }
+
+    #[test]
+    fn cursor_matches_contiguous_reference_for_every_eight_byte_partition() {
+        let bytes = *b"abcdefgh";
+        for mask in 0..(1 << (bytes.len() - 1)) {
+            let mut chain = BufferChain::new(bytes.len(), bytes.len());
+            let mut start = 0;
+            let boundaries = |end: &usize| *end == bytes.len() || mask & (1 << (*end - 1)) != 0;
+            for end in (1..=bytes.len()).filter(boundaries) {
+                chain.push(Segment::new(&bytes[start..end])).unwrap();
+                start = end;
+            }
+            for from in 0..=bytes.len() {
+                for to in from..=bytes.len() {
+                    let mut cursor = chain.cursor();
+                    cursor.advance(from).unwrap();
+                    cursor.advance(to - from).unwrap();
+                    let block_end = (to + 1..=bytes.len()).find(boundaries).unwrap_or(to);
+                    assert_eq!(cursor.chunk(), &bytes[to..block_end], "mask {mask} at {to}");
+                    assert_eq!(cursor.remaining(), bytes.len() - to);
+                    assert_eq!(cursor.advance(bytes.len() - to + 1), Err(RangeError));
+                    assert_eq!(cursor.chunk(), &bytes[to..block_end]);
+                    let scalar = bytes
+                        .get(to..to + 2)
+                        .map(|p| u16::from_be_bytes([p[0], p[1]]));
+                    assert_eq!(cursor.read_u16_be(), scalar);
+                    assert_eq!(
+                        cursor.remaining(),
+                        bytes.len() - to - 2 * usize::from(scalar.is_some())
+                    );
+                }
+            }
+        }
     }
 
     #[test]

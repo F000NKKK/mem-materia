@@ -19,6 +19,7 @@
    Additional segments use a deque. Limits bound both visible bytes and segment
    count, not the physical size of retained backing allocations.
 4. A cursor borrows contiguous chunks and walks logical message boundaries.
+   Skips read range metadata only; advancing to the end does not traverse the chain.
    It never flattens the sequence. Small scalar reads are value copies.
 5. The native heap backend guarantees requested alignment and initialized bytes.
    Future receive-specific uninitialized storage must expose only committed bytes.
