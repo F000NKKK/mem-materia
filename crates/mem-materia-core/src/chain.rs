@@ -106,6 +106,33 @@ impl<B: AsRef<[u8]>> BufferChain<B> {
         Ok(prefix)
     }
 
+    /// Discards leading bytes without returning a second owner.
+    ///
+    /// Whole segments are released; a partial segment is narrowed in place,
+    /// without copying bytes, allocating descriptors or sharing an exclusive
+    /// owner. An invalid count leaves the chain unchanged.
+    pub fn discard_prefix(&mut self, count: usize) -> Result<(), RangeError> {
+        if count > self.len {
+            return Err(RangeError);
+        }
+        let mut remaining = count;
+        while remaining != 0 {
+            let len = self.head.as_ref().expect("nonempty chain").len();
+            if len <= remaining {
+                drop(self.pop().expect("nonempty chain"));
+                remaining -= len;
+            } else {
+                self.head
+                    .as_mut()
+                    .expect("nonempty chain")
+                    .discard_prefix(remaining);
+                self.len -= remaining;
+                break;
+            }
+        }
+        Ok(())
+    }
+
     fn segment(&self, index: usize) -> Option<&Segment<B>> {
         if index == 0 {
             self.head.as_ref()
@@ -224,6 +251,96 @@ mod tests {
         assert_eq!(all.tail.capacity(), 0);
         assert!(matches!(all.pop(), Some(Segment::Owned(_))));
         assert!(chain.is_empty());
+    }
+
+    #[test]
+    fn discard_prefix_keeps_exclusive_storage_and_limits() {
+        let bytes = vec![1, 2, 3, 4];
+        let ptr = bytes.as_ptr();
+        let mut chain = BufferChain::new(4, 1);
+        chain.push(Segment::new(bytes)).unwrap();
+        assert_eq!(chain.discard_prefix(5), Err(RangeError));
+        chain.discard_prefix(0).unwrap();
+        assert_eq!(chain.len(), 4);
+        assert_eq!(chain.chunks().next().unwrap().as_ptr(), ptr);
+        chain.discard_prefix(2).unwrap();
+        assert_eq!(chain.len(), 2);
+        assert_eq!(chain.segment_count(), 1);
+        assert_eq!(chain.tail.capacity(), 0);
+        let suffix = chain.pop().unwrap();
+        assert_eq!(suffix.as_ref(), &[3, 4]);
+        assert_eq!(suffix.as_ref().as_ptr(), ptr.wrapping_add(2));
+        assert!(matches!(suffix, Segment::Owned(_)));
+        assert!(chain.is_empty());
+        chain.push(Segment::new(vec![5; 4])).unwrap();
+        assert!(chain.push(Segment::new(vec![6])).is_err());
+    }
+
+    #[test]
+    fn discard_releases_whole_owners_and_narrows_shared_suffix() {
+        #[derive(Debug)]
+        struct Lease<'a>(&'a core::cell::Cell<usize>, [u8; 4]);
+
+        impl AsRef<[u8]> for Lease<'_> {
+            fn as_ref(&self) -> &[u8] {
+                &self.1
+            }
+        }
+
+        impl Drop for Lease<'_> {
+            fn drop(&mut self) {
+                self.0.set(self.0.get() + 1);
+            }
+        }
+
+        let first = core::cell::Cell::new(0);
+        let second = core::cell::Cell::new(0);
+        let mut shared = crate::Buffer::new(Lease(&second, [5, 6, 7, 8])).share();
+        let held = shared.split_to(1).unwrap();
+        let ptr = shared.as_ref().as_ptr();
+        let mut chain = BufferChain::new(8, 2);
+        chain
+            .push(Segment::new(Lease(&first, [1, 2, 3, 4])))
+            .unwrap();
+        chain.push(Segment::Shared(shared)).unwrap();
+        chain.discard_prefix(5).unwrap();
+        assert_eq!(first.get(), 1);
+        assert_eq!(second.get(), 0);
+        assert_eq!(chain.len(), 2);
+        assert_eq!(chain.segment_count(), 1);
+        assert_eq!(chain.chunks().next().unwrap(), &[7, 8]);
+        assert_eq!(
+            chain.chunks().next().unwrap().as_ptr(),
+            ptr.wrapping_add(1)
+        );
+        assert_eq!(held.as_ref(), &[5]);
+        chain.discard_prefix(2).unwrap();
+        assert!(chain.is_empty());
+        assert_eq!(chain.segment_count(), 0);
+        assert_eq!(second.get(), 0);
+        drop(held);
+        assert_eq!(second.get(), 1);
+    }
+
+    #[test]
+    fn chunks_borrow_in_order_and_allow_early_exit() {
+        let mut chain = BufferChain::new(8, 3);
+        chain.push(Segment::new(vec![1, 2])).unwrap();
+        chain.push(Segment::new(vec![])).unwrap();
+        chain.push(Segment::new(vec![3])).unwrap();
+        chain.push(Segment::new(vec![4, 5])).unwrap();
+        {
+            let mut chunks = chain.chunks();
+            assert_eq!(chunks.next(), Some([1, 2].as_slice()));
+        }
+        let mut chunks = chain.chunks();
+        assert_eq!(chunks.next(), Some([1, 2].as_slice()));
+        assert_eq!(chunks.next(), Some([3].as_slice()));
+        assert_eq!(chunks.next(), Some([4, 5].as_slice()));
+        assert_eq!(chunks.next(), None);
+        assert_eq!(chunks.next(), None);
+        assert_eq!(chain.len(), 5);
+        assert_eq!(chain.segment_count(), 3);
     }
 
     #[test]
