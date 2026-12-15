@@ -1,7 +1,7 @@
-name: Slab bulk zero paired benchmark
+name: Slab hybrid zero paired benchmark
 on:
   push:
-    branches: [perf/slab-bulk-zero]
+    branches: [perf/slab-hybrid-avx]
 permissions:
   contents: read
 jobs:
@@ -21,7 +21,7 @@ jobs:
           set -euo pipefail
           mkdir -p bench-results "$RUNNER_TEMP/zero-bin"
           { git rev-parse HEAD; rustc -Vv; uname -a; lscpu; } > bench-results/environment.txt
-          git worktree add --detach "$RUNNER_TEMP/zero-baseline" caefc4261154f21c60a4e1fbf9d1da811788b741
+          git worktree add --detach "$RUNNER_TEMP/zero-baseline" d3450c467d0908fe448440dd19808a4dddc5262f
           cp crates/mem-materia-backend-native/examples/pool_zero_bench.rs "$RUNNER_TEMP/zero-baseline/crates/mem-materia-backend-native/examples/pool_zero_bench.rs"
           cmp Cargo.toml "$RUNNER_TEMP/zero-baseline/Cargo.toml"
           (cd "$RUNNER_TEMP/zero-baseline" && cargo build --release -p mem-materia-backend-native --example pool_zero_bench)
@@ -68,5 +68,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: slab-bulk-zero
+          name: slab-hybrid-zero
           path: bench-results/

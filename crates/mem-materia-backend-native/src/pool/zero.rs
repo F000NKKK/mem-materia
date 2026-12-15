@@ -35,6 +35,17 @@ pub(super) unsafe fn zero_mask(
     if size == 0 {
         return;
     }
+    // Sparse selections have no contiguous runs to merge. Avoid the
+    // extra run-length decoding and preserve the original per-slot path.
+    if mask & (mask >> 1) == 0 {
+        while mask != 0 {
+            let bit = mask.trailing_zeros() as usize;
+            mask &= mask - 1;
+            // SAFETY: this bit denotes one reserved slot in the slab.
+            unsafe { ptr::write_bytes(pointer.add((base + bit) * stride), 0, size) };
+        }
+        return;
+    }
     while let Some((start, count)) = take_run(&mut mask) {
         let offset = (base + start) * stride;
         let bytes = (count - 1) * stride + size;

@@ -143,3 +143,7 @@ Unselected slots and trailing padding are never touched. Zero-sized slots
 perform no writes. The operation retains exclusive ownership of the entire
 run and uses the compiler's portable memset lowering; no instruction-set
 extension is required. No runtime feature or dependency change.
+
+The hybrid zeroing path detects masks with no adjacent set bits and clears
+those slots individually. Dense and mixed masks retain contiguous-run
+coalescing. Explicit x86 vector kernels are diagnostic examples only.
