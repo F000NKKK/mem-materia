@@ -1,0 +1,86 @@
+name: Slab rank and BMI2 paired benchmark
+on:
+  push:
+    branches: [perf/slab-rank-selection]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Validate workspace and prepare identical benchmarks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bench-results "$RUNNER_TEMP/rank-bin"
+          { git rev-parse HEAD; rustc -Vv; lscpu; } > bench-results/environment.txt
+          cargo test --workspace --all-features
+          git worktree add --detach "$RUNNER_TEMP/rank-old" 467c77e0e29fa6ca260619e0309acf01da70d0c7
+          git worktree add --detach "$RUNNER_TEMP/rank-original" 19f4d95eea2d2d888a64c9beed841e58b5295d95
+          for variant in old original; do
+            cp crates/mem-materia-backend-native/examples/pool_rank_bench.rs "$RUNNER_TEMP/rank-$variant/crates/mem-materia-backend-native/examples/"
+          done
+          for variant in old original candidate; do
+            source="$RUNNER_TEMP/rank-$variant"
+            if [[ "$variant" == candidate ]]; then source="$GITHUB_WORKSPACE"; fi
+            (cd "$source" && CARGO_TARGET_DIR="$RUNNER_TEMP/rank-target-$variant" cargo build --release -p mem-materia-backend-native --example pool_rank_bench)
+            cp "$RUNNER_TEMP/rank-target-$variant/release/examples/pool_rank_bench" "$RUNNER_TEMP/rank-bin/$variant"
+          done
+          if grep -qw bmi1 /proc/cpuinfo && grep -qw bmi2 /proc/cpuinfo; then
+            export RUSTFLAGS="-C target-feature=+bmi1,+bmi2"
+            cargo test --workspace --all-features
+            for variant in original candidate; do
+              source="$RUNNER_TEMP/rank-$variant"
+              if [[ "$variant" == candidate ]]; then source="$GITHUB_WORKSPACE"; fi
+              (cd "$source" && CARGO_TARGET_DIR="$RUNNER_TEMP/rank-target-$variant-bmi" cargo build --release -p mem-materia-backend-native --example pool_rank_bench)
+              cp "$RUNNER_TEMP/rank-target-$variant-bmi/release/examples/pool_rank_bench" "$RUNNER_TEMP/rank-bin/$variant-bmi"
+            done
+            objdump -d -C "$RUNNER_TEMP/rank-bin/candidate-bmi" > bench-results/bmi2.asm
+            grep -qE '\bpdep\b' bench-results/bmi2.asm
+          fi
+      - name: Alternate portable and BMI2 workloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          variants=(original old candidate)
+          if [[ -x "$RUNNER_TEMP/rank-bin/candidate-bmi" ]]; then variants+=(original-bmi candidate-bmi); fi
+          for i in {0..6}; do
+            for ((j=0; j<${#variants[@]}; j++)); do
+              variant=${variants[$(((i+j)%${#variants[@]}))]}
+              "$RUNNER_TEMP/rank-bin/$variant" > "bench-results/$variant-$i.csv"
+            done
+          done
+          python3 - <<'PY'
+          import csv
+          import statistics
+          from pathlib import Path
+          folder = Path('bench-results')
+          data = {}
+          for path in folder.glob('*-?.csv'):
+              variant = path.stem.rsplit('-', 1)[0]
+              with path.open() as source:
+                  for row in csv.DictReader(source):
+                      key = variant, row['case'], int(row['bytes']), int(row['limit']), int(row['selected'])
+                      data.setdefault(key, []).append(float(row['median_ns_per_group']))
+          with (folder / 'summary.csv').open('w') as output:
+              writer = csv.writer(output)
+              writer.writerow(['variant', 'case', 'bytes', 'limit', 'selected', 'ns_per_group', 'speedup_vs_original', 'speedup_vs_previous'])
+              for (variant, case, size, limit, selected), samples in sorted(data.items()):
+                  assert len(samples) == 7
+                  value = statistics.median(samples)
+                  original = 'original-bmi' if variant.endswith('-bmi') else 'original'
+                  baseline = statistics.median(data[original, case, size, limit, selected])
+                  previous = statistics.median(data['old', case, size, limit, selected])
+                  writer.writerow([variant, case, size, limit, selected, f'{value:.3f}', f'{baseline/value:.3f}', '' if variant.endswith('-bmi') else f'{previous/value:.3f}'])
+          print((folder / 'summary.csv').read_text())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: slab-rank-paired
+          path: bench-results/

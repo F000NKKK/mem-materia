@@ -33,6 +33,9 @@ fn portable(free: usize, limit: usize) -> usize {
     if limit == 0 || free == 0 {
         return 0;
     }
+    if limit == 1 {
+        return free & free.wrapping_neg();
+    }
     if limit >= BITS {
         return free;
     }
@@ -45,8 +48,21 @@ fn portable(free: usize, limit: usize) -> usize {
             return run;
         }
     }
-    if free.count_ones() as usize <= limit {
+    let count = free.count_ones() as usize;
+    if count <= limit {
         return free;
+    }
+    let excess = count - limit;
+    // Near a full selection, clearing the few highest set bits costs
+    // less than removing all the requested low bits. The selected
+    // word stays nonzero throughout this loop because limit > 0.
+    if excess <= limit / 2 {
+        let mut selected = free;
+        for _ in 0..excess {
+            let highest = BITS - 1 - selected.leading_zeros() as usize;
+            selected ^= 1 << highest;
+        }
+        return selected;
     }
     let mut remaining = free;
     for _ in 0..limit {
@@ -103,6 +119,27 @@ mod tests {
         for mask in [0, usize::MAX, usize::MAX / 3, !(usize::MAX / 3)] {
             for limit in 0..=BITS + 1 {
                 check(mask, limit);
+            }
+        }
+    }
+
+    #[test]
+    fn near_full_selection_removes_only_highest_available_bits() {
+        for mask in [
+            usize::MAX,
+            usize::MAX / 3,
+            !(usize::MAX / 3),
+            usize::MAX ^ (1 << (BITS / 2)),
+        ] {
+            let count = mask.count_ones() as usize;
+            for omitted in 0..count {
+                let limit = count - omitted;
+                check(mask, limit);
+                let mut expected = mask;
+                for _ in 0..omitted {
+                    expected ^= 1 << (BITS - 1 - expected.leading_zeros() as usize);
+                }
+                assert_eq!(portable(mask, limit), expected);
             }
         }
     }

@@ -156,3 +156,9 @@ bit-clearing loop. x86-64 builds explicitly compiled with target-feature
 remain portable and no runtime feature check is performed in the CAS loop.
 Miri always exercises the portable implementation. BMI2 requires a CPU
 supporting the selected target features; no automatic hardware dispatch.
+
+The rank-selection candidate isolates the lowest bit directly for a
+single-slot request. For near-full sparse selections, it removes a small
+number of highest available bits instead of walking the requested prefix.
+The BMI2 path remains unchanged. Both paths are checked against the same
+reference model and measured independently from group initialization.
