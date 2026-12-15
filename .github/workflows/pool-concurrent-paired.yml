@@ -1,0 +1,71 @@
+name: Slab concurrent paired benchmark
+on:
+  push:
+    branches: [perf/slab-sharded-claims]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build comparable workloads and run tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bench-results "$RUNNER_TEMP/slab-bin"
+          { git rev-parse HEAD; rustc -Vv; uname -a; lscpu; } > bench-results/environment.txt
+          git worktree add --detach "$RUNNER_TEMP/slab-baseline" 57f617de65fe8ae35a11aea78743895f284cf794
+          # The old API has no hint: the baseline runs the same workload
+          # with ordinary acquisition for both modes.
+          sed 's/pool.try_acquire_near(_hint)/pool.try_acquire()/' crates/mem-materia-backend-native/examples/pool_concurrent_bench.rs > "$RUNNER_TEMP/slab-baseline/crates/mem-materia-backend-native/examples/pool_concurrent_bench.rs"
+          (cd "$RUNNER_TEMP/slab-baseline" && cargo build --release -p mem-materia-backend-native --example pool_concurrent_bench)
+          cp "$RUNNER_TEMP/slab-baseline/target/release/examples/pool_concurrent_bench" "$RUNNER_TEMP/slab-bin/baseline"
+          cargo test -p mem-materia-backend-native
+          cargo test -p mem-materia --features native --test pool_ownership
+          cargo build --release -p mem-materia-backend-native --example pool_concurrent_bench
+          cp target/release/examples/pool_concurrent_bench "$RUNNER_TEMP/slab-bin/candidate"
+      - name: Seven alternating runs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in {1..7}; do
+            if (( i % 2 )); then variants=(baseline candidate); else variants=(candidate baseline); fi
+            for variant in "${variants[@]}"; do
+              "$RUNNER_TEMP/slab-bin/$variant" > "bench-results/$variant-$i.csv"
+            done
+          done
+          python3 - <<'PY'
+          import csv
+          import statistics
+          from pathlib import Path
+          folder = Path('bench-results')
+          data = {}
+          for variant in ('baseline', 'candidate'):
+              for i in range(1, 8):
+                  with (folder / f'{variant}-{i}.csv').open() as source:
+                      for row in csv.DictReader(source):
+                          key = variant, row['case'], int(row['bytes']), int(row['workers'])
+                          data.setdefault(key, []).append(row)
+          with (folder / 'summary.csv').open('w') as output:
+              writer = csv.writer(output)
+              writer.writerow(['case', 'bytes', 'workers', 'baseline_ns', 'candidate_ns', 'speedup', 'baseline_max_retries', 'candidate_max_retries'])
+              for workers in (1, 2, 4, 8):
+                  for size in (64, 4096):
+                      for case in ('default', 'near'):
+                          a, b = [data[(variant, case, size, workers)] for variant in ('baseline', 'candidate')]
+                          assert len(a) == len(b) == 7
+                          x, y = [statistics.median(float(row['median_ns_per_op']) for row in rows) for rows in (a, b)]
+                          retries = [max(int(row['max_retries']) for row in rows) for rows in (a, b)]
+                          writer.writerow([case, size, workers, f'{x:.3f}', f'{y:.3f}', f'{x/y:.3f}', *retries])
+          print((folder / 'summary.csv').read_text())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: slab-concurrent-paired
+          path: bench-results/
