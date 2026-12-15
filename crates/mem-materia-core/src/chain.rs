@@ -75,7 +75,8 @@ impl<B: AsRef<[u8]>> BufferChain<B> {
     /// storage owners.
     pub fn chunks(
         &self,
-    ) -> impl ExactSizeIterator<Item = &[u8]> + DoubleEndedIterator + core::iter::FusedIterator + '_ {
+    ) -> impl ExactSizeIterator<Item = &[u8]> + DoubleEndedIterator + core::iter::FusedIterator + '_
+    {
         Chunks {
             head: self.head.as_ref(),
             tail: self.tail.iter(),
@@ -372,10 +373,7 @@ mod tests {
         assert_eq!(chain.len(), 2);
         assert_eq!(chain.segment_count(), 1);
         assert_eq!(chain.chunks().next().unwrap(), &[7, 8]);
-        assert_eq!(
-            chain.chunks().next().unwrap().as_ptr(),
-            ptr.wrapping_add(1)
-        );
+        assert_eq!(chain.chunks().next().unwrap().as_ptr(), ptr.wrapping_add(1));
         assert_eq!(held.as_ref(), &[5]);
         chain.discard_prefix(2).unwrap();
         assert!(chain.is_empty());
