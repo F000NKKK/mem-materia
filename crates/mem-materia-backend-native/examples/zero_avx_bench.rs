@@ -97,14 +97,118 @@ materia_zero_avx512:
     vzeroupper
     ret
 .size materia_zero_avx512, .-materia_zero_avx512
+
+.p2align 4
+.globl materia_zero_sse2_skip_tail
+.type materia_zero_sse2_skip_tail, @function
+materia_zero_sse2_skip_tail:
+    pxor xmm0, xmm0
+    cmp rsi, 64
+    jb .Lsse2_skip_tail_vector
+.Lsse2_skip_tail_unroll:
+    movdqu [rdi], xmm0
+    movdqu [rdi + 16], xmm0
+    movdqu [rdi + 32], xmm0
+    movdqu [rdi + 48], xmm0
+    add rdi, 64
+    sub rsi, 64
+    cmp rsi, 64
+    jae .Lsse2_skip_tail_unroll
+.Lsse2_skip_tail_vector:
+    cmp rsi, 16
+    jb .Lsse2_skip_tail_tail
+    movdqu [rdi], xmm0
+    add rdi, 16
+    sub rsi, 16
+    jmp .Lsse2_skip_tail_vector
+.Lsse2_skip_tail_tail:
+    test rsi, rsi
+    jz .Lsse2_skip_tail_done
+    mov rcx, rsi
+    xor eax, eax
+    rep stosb
+.Lsse2_skip_tail_done:
+    ret
+.size materia_zero_sse2_skip_tail, .-materia_zero_sse2_skip_tail
+
+.p2align 4
+.globl materia_zero_avx256_skip_tail
+.type materia_zero_avx256_skip_tail, @function
+materia_zero_avx256_skip_tail:
+    vpxor ymm0, ymm0, ymm0
+    cmp rsi, 128
+    jb .Lavx256_skip_tail_vector
+.Lavx256_skip_tail_unroll:
+    vmovdqu [rdi], ymm0
+    vmovdqu [rdi + 32], ymm0
+    vmovdqu [rdi + 64], ymm0
+    vmovdqu [rdi + 96], ymm0
+    add rdi, 128
+    sub rsi, 128
+    cmp rsi, 128
+    jae .Lavx256_skip_tail_unroll
+.Lavx256_skip_tail_vector:
+    cmp rsi, 32
+    jb .Lavx256_skip_tail_tail
+    vmovdqu [rdi], ymm0
+    add rdi, 32
+    sub rsi, 32
+    jmp .Lavx256_skip_tail_vector
+.Lavx256_skip_tail_tail:
+    test rsi, rsi
+    jz .Lavx256_skip_tail_done
+    mov rcx, rsi
+    xor eax, eax
+    rep stosb
+.Lavx256_skip_tail_done:
+    vzeroupper
+    ret
+.size materia_zero_avx256_skip_tail, .-materia_zero_avx256_skip_tail
+
+.p2align 4
+.globl materia_zero_avx512_skip_tail
+.type materia_zero_avx512_skip_tail, @function
+materia_zero_avx512_skip_tail:
+    vpxord zmm0, zmm0, zmm0
+    cmp rsi, 256
+    jb .Lavx512_skip_tail_vector
+.Lavx512_skip_tail_unroll:
+    vmovdqu64 [rdi], zmm0
+    vmovdqu64 [rdi + 64], zmm0
+    vmovdqu64 [rdi + 128], zmm0
+    vmovdqu64 [rdi + 192], zmm0
+    add rdi, 256
+    sub rsi, 256
+    cmp rsi, 256
+    jae .Lavx512_skip_tail_unroll
+.Lavx512_skip_tail_vector:
+    cmp rsi, 64
+    jb .Lavx512_skip_tail_tail
+    vmovdqu64 [rdi], zmm0
+    add rdi, 64
+    sub rsi, 64
+    jmp .Lavx512_skip_tail_vector
+.Lavx512_skip_tail_tail:
+    test rsi, rsi
+    jz .Lavx512_skip_tail_done
+    mov rcx, rsi
+    xor eax, eax
+    rep stosb
+.Lavx512_skip_tail_done:
+    vzeroupper
+    ret
+.size materia_zero_avx512_skip_tail, .-materia_zero_avx512_skip_tail
 "#);
 
     type Kernel = unsafe extern "C" fn(*mut u8, usize);
 
     unsafe extern "C" {
         fn materia_zero_sse2(pointer: *mut u8, len: usize);
+        fn materia_zero_sse2_skip_tail(pointer: *mut u8, len: usize);
         fn materia_zero_avx256(pointer: *mut u8, len: usize);
+        fn materia_zero_avx256_skip_tail(pointer: *mut u8, len: usize);
         fn materia_zero_avx512(pointer: *mut u8, len: usize);
+        fn materia_zero_avx512_skip_tail(pointer: *mut u8, len: usize);
     }
 
     #[inline(never)]
@@ -148,12 +252,18 @@ materia_zero_avx512:
 
     pub fn run() {
         let mut kernels: Vec<(&str, Kernel)> =
-            vec![("portable", portable), ("sse2", materia_zero_sse2)];
+            vec![
+                ("portable", portable),
+                ("sse2", materia_zero_sse2),
+                ("sse2_skip_tail", materia_zero_sse2_skip_tail),
+            ];
         if std::is_x86_feature_detected!("avx2") {
             kernels.push(("avx256", materia_zero_avx256));
+            kernels.push(("avx256_skip_tail", materia_zero_avx256_skip_tail));
         }
         if std::is_x86_feature_detected!("avx512f") {
             kernels.push(("avx512", materia_zero_avx512));
+            kernels.push(("avx512_skip_tail", materia_zero_avx512_skip_tail));
         }
         eprintln!("detected kernels: {:?}", kernels.iter().map(|(name, _)| name).collect::<Vec<_>>());
         for &(_, kernel) in &kernels {
