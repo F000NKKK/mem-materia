@@ -12,7 +12,7 @@
 
 🇺🇸 [English](README.md) | 🇷🇺 **Русский**
 
-[Архитектура](ARCHITECTURE.md) • [Исходники](crates/) • [Разработка](#-разработка)
+[Архитектура](ARCHITECTURE.ru.md) • [Исходники](crates/) • [Разработка](#-разработка)
 
 </div>
 
@@ -55,6 +55,8 @@ assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
 ## 🛠️ Разработка
 
 ```sh
+python3 scripts/check_architecture.py --self-test
+python3 scripts/check_architecture.py
 cargo check --workspace
 cargo test --workspace
 ```
