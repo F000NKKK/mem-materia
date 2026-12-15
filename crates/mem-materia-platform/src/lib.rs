@@ -3,6 +3,9 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod hardware;
+pub use hardware::{Capability, CapabilityProvider};
+
 use core::alloc::Layout;
 
 /// Provider of initialized byte storage.

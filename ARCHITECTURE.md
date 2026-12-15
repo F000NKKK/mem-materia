@@ -83,3 +83,7 @@ existing implementation. They support migration of Async's legacy names
 without conversion wrappers or duplicate ownership algorithms. The
 `async_compat` integration test exercises local re-exports of canonical
 Materia types; it does not compile Async or its downstream consumers.
+
+## Domain-local capability providers
+
+Platform declares memory/bitmap Capability and CapabilityProvider. Native hardware::NativeCapabilities exposes a cached usable CPU/OS snapshot with the explicit runtime-dispatch feature. Default builds remain no_std. Miri reports no optional hardware. Async maps the needed subset in its backend, without re-detecting inherited CPU flags. SDK composes providers. Core is unchanged; no additional library or reverse edge.
