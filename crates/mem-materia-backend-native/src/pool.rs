@@ -13,6 +13,7 @@ use crate::{AlignedStorage, GlobalHeap};
 
 const BITS: usize = usize::BITS as usize;
 
+mod bits;
 mod zero;
 
 // Avoid false sharing between words when independent producers select
@@ -101,15 +102,7 @@ impl Inner {
                 if free == 0 {
                     break;
                 }
-                let selected = if free.count_ones() as usize <= limit {
-                    free
-                } else {
-                    let mut remaining = free;
-                    for _ in 0..limit {
-                        remaining &= remaining - 1;
-                    }
-                    free ^ remaining
-                };
+                let selected = bits::select(free, limit);
                 match word.compare_exchange_weak(
                     used,
                     used | selected,

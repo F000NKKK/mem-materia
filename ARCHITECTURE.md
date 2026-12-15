@@ -147,3 +147,12 @@ extension is required. No runtime feature or dependency change.
 The hybrid zeroing path detects masks with no adjacent set bits and clears
 those slots individually. Dense and mixed masks retain contiguous-run
 coalescing. Explicit x86 vector kernels are diagnostic examples only.
+
+## Batch bit selection
+
+Dense free runs use a bounded mask shift; sparse masks retain the portable
+bit-clearing loop. x86-64 builds explicitly compiled with target-feature
++bmi2 use PDEP to select the same lowest available bits. Default builds
+remain portable and no runtime feature check is performed in the CAS loop.
+Miri always exercises the portable implementation. BMI2 requires a CPU
+supporting the selected target features; no automatic hardware dispatch.
