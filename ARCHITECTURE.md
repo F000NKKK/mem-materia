@@ -38,8 +38,14 @@ Borrowed chunk traversal preserves logical order and never consumes owners.
 
 ## Integration roadmap
 
-Implement reusable aligned pools with bounded capacity and reclamation,
-including tests for cross-thread release. Add OS mapping backends only when
+The opt-in `aligned-pool` heap backend leases initialized fixed-layout storage
+and caps checked-out, idle and in-progress payload allocations. Credits remain
+charged through all shared views; the last owner may return storage from a
+different thread. Explicit reclamation frees idle buffers, and checked-out
+leases do not keep the pool alive. Pool metadata is reserved up front; payload
+allocation is lazy, and no allocation is performed when releasing a lease.
+
+Add OS mapping backends only when
 real platform capabilities are implemented. Introduce bounded receive and
 scatter/gather contracts in Async Lattice, then connect Transport, Tunnel,
 Link, IP, TLS, QUIC, HTTP and DNS. Keep protocol and runtime dependencies out

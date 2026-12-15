@@ -4,11 +4,16 @@
 #![warn(missing_docs)]
 
 extern crate alloc;
-#[cfg(feature = "runtime-dispatch")]
+#[cfg(any(feature = "runtime-dispatch", feature = "aligned-pool"))]
 extern crate std;
 
 #[cfg(feature = "runtime-dispatch")]
 pub mod hardware;
+
+#[cfg(feature = "aligned-pool")]
+mod pool;
+#[cfg(feature = "aligned-pool")]
+pub use pool::{AlignedLease, AlignedPool};
 
 use alloc::alloc::{alloc_zeroed, dealloc};
 use core::{alloc::Layout, fmt, ptr::NonNull, slice};

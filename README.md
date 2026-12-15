@@ -34,7 +34,7 @@ boundary split promotes only the affected segment to shared ownership.
 | mem-materia-backend-native | Aligned global-allocator storage |
 | mem-materia | Facade; native heap is opt-in |
 
-Native OS-specific mappings, pools and vectored I/O integrations are future
+Native OS-specific mappings and vectored I/O integrations are future
 work. The native heap backend is not an OS page allocator.
 
 ```rust
@@ -60,6 +60,14 @@ Facade (mem-materia)
 ```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for invariants and performance gates.
+
+### Bounded aligned storage
+
+Enable `aligned-pool` to use `mem_materia::native::AlignedPool`. A fixed layout
+and slot count bound the managed payload size. Exhaustion returns `Ok(None)`
+rather than blocking for a lease. An allocation is reused only after all
+owners have released it, and each checkout exposes zeroed bytes.
+The default profile remains `no_std`; the pool feature uses `std` synchronization.
 
 ## 🛠️ Development
 
