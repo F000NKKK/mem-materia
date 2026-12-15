@@ -407,6 +407,41 @@ mod tests {
     }
 
     #[test]
+    fn exact_chunks_support_mixed_direction_and_repeated_exhaustion() {
+        let mut chain = BufferChain::new(8, 3);
+        assert_eq!(chain.chunks().len(), 0);
+        chain.push(Segment::new(vec![1])).unwrap();
+        chain.push(Segment::new(vec![2, 3])).unwrap();
+        chain.push(Segment::new(vec![4])).unwrap();
+        let mut chunks = chain.chunks();
+        assert_eq!(chunks.size_hint(), (3, Some(3)));
+        assert_eq!(chunks.next_back(), Some([4].as_slice()));
+        assert_eq!(chunks.len(), 2);
+        assert_eq!(chunks.next(), Some([1].as_slice()));
+        assert_eq!(chunks.size_hint(), (1, Some(1)));
+        assert_eq!(chunks.next_back(), Some([2, 3].as_slice()));
+        assert_eq!(chunks.len(), 0);
+        assert_eq!(chunks.next(), None);
+        assert_eq!(chunks.next_back(), None);
+        assert_eq!(chain.len(), 4);
+    }
+
+    #[test]
+    fn zero_split_preserves_empty_reserved_queue() {
+        let mut chain = BufferChain::new(8, 2);
+        chain.push(Segment::new(vec![1])).unwrap();
+        chain.push(Segment::new(vec![2])).unwrap();
+        chain.pop_front().unwrap();
+        chain.pop_front().unwrap();
+        let capacity = chain.tail.capacity();
+        assert!(capacity > 0);
+        let empty = chain.split_to(0).unwrap();
+        assert!(empty.is_empty());
+        assert_eq!(chain.tail.capacity(), capacity);
+        assert_eq!(empty.tail.capacity(), 0);
+    }
+
+    #[test]
     fn cursor_crosses_boundaries_and_limits_preserve_ownership() {
         let mut chain = BufferChain::new(4, 2);
         chain.push(Segment::new(vec![0x12])).unwrap();
