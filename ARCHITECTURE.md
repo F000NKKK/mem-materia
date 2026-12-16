@@ -56,7 +56,7 @@ without measurements and provider guarantees.
 
 The four-crate graph is checked by [scripts/check_architecture.py](scripts/check_architecture.py)
 using Cargo metadata without resolving external dependencies. Core and Platform
-have no dependencies. The native backend depends only on Platform; the facade
+have no dependencies. The native backend depends on Platform and Core (which owns `PoolError`); the facade
 uses Core and Platform and activates the native backend through the explicit
 `native` feature (also selected by `runtime-dispatch` and `aligned-pool`). Default features are empty. All declared edges must refer to
 the correct workspace packages; new crates, external dependencies (including

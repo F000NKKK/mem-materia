@@ -42,4 +42,3 @@ impl core::fmt::Display for PoolError {
 }
 
 impl core::error::Error for PoolError {}
-

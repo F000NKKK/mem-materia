@@ -17,7 +17,7 @@ FACADE = "mem-materia"
 POLICY = {
     CORE: {},
     PLATFORM: {},
-    NATIVE: {PLATFORM: False},
+    NATIVE: {CORE: False, PLATFORM: False},
     FACADE: {CORE: False, PLATFORM: False, NATIVE: True},
 }
 FEATURES = {
@@ -123,6 +123,14 @@ class BoundaryTests(unittest.TestCase):
             "target": None, "features": [],
         })
         self.assertTrue(any("forbidden" in e for e in violations(self.data)))
+
+    def test_native_requires_the_workspace_core_contract(self):
+        backend = self.dependency(NATIVE, CORE)
+        backend["path"] = None
+        self.assertTrue(any("workspace member" in e for e in violations(self.data)))
+        self.package(NATIVE)["dependencies"].remove(backend)
+        self.assertIn(f"{NATIVE}: required dependency declaration missing: {CORE}",
+                      violations(self.data))
 
     def test_native_must_be_optional(self):
         self.dependency(FACADE, NATIVE)["optional"] = False
