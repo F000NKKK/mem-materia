@@ -3,13 +3,13 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MPL-2.0"
 repository = "https://github.com/F000NKKK/mem-materia"
 
 [workspace.dependencies]
-mem-materia-core = { path = "crates/mem-materia-core", version = "0.2.0" }
-mem-materia-platform = { path = "crates/mem-materia-platform", version = "0.2.0" }
-mem-materia-backend-native = { path = "crates/mem-materia-backend-native", version = "0.2.0" }
+mem-materia-core = { path = "crates/mem-materia-core", version = "0.3.0" }
+mem-materia-platform = { path = "crates/mem-materia-platform", version = "0.3.0" }
+mem-materia-backend-native = { path = "crates/mem-materia-backend-native", version = "0.3.0" }

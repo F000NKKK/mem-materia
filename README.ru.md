@@ -59,18 +59,18 @@ assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
 
 ## 📦 Установка
 
-Линия `0.2.0` требует Rust **1.100.0** или новее и использует редакцию
+Линия `0.3.0` требует Rust **1.100.0** или новее и использует редакцию
 Rust 2024 (Cargo resolver 3). Все четыре крейта имеют общую версию и MSRV.
 Для линии 0.1 минимальной версией остаётся Rust 1.85.
 Статус релиза и изменения — в [CHANGELOG.md](CHANGELOG.md).
 
 ```toml
 [dependencies]
-mem-materia = "0.2.0"
+mem-materia = "0.3.0"
 # Для slab-пула:
-# mem-materia = { version = "0.2.0", features = ["native"] }
+# mem-materia = { version = "0.3.0", features = ["native"] }
 # Для CPU dispatch и ленивого пула:
-# mem-materia = { version = "0.2.0", features = ["runtime-dispatch", "aligned-pool"] }
+# mem-materia = { version = "0.3.0", features = ["runtime-dispatch", "aligned-pool"] }
 ```
 
 | Крейт | Реестр | Документация |

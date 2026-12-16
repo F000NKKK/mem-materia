@@ -65,18 +65,18 @@ Unlike `take_prefix`, it does not create a second owner for a partial segment.
 
 ## 📦 Installation
 
-The `0.2.0` release line requires Rust **1.100.0** or newer and uses the
+The `0.3.0` release line requires Rust **1.100.0** or newer and uses the
 Rust 2024 edition (Cargo resolver 3). All four workspace crates share the
 same version and MSRV. The 0.1 line retains its Rust 1.85 minimum.
 See the [changelog](CHANGELOG.md) for release status and changes.
 
 ```toml
 [dependencies]
-mem-materia = "0.2.0"
+mem-materia = "0.3.0"
 # Optional fixed-layout slab storage:
-# mem-materia = { version = "0.2.0", features = ["native"] }
+# mem-materia = { version = "0.3.0", features = ["native"] }
 # Optional runtime CPU dispatch and lazy aligned pool:
-# mem-materia = { version = "0.2.0", features = ["runtime-dispatch", "aligned-pool"] }
+# mem-materia = { version = "0.3.0", features = ["runtime-dispatch", "aligned-pool"] }
 ```
 
 | Package | Registry | API reference |

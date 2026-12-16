@@ -3,6 +3,23 @@
 All notable changes to Mem Materia are documented here. All workspace
 packages share a release version.
 
+## [0.3.0] - Unreleased
+
+### Added
+
+- Define a portable `PoolError` in `mem-materia-core`, including distinct
+  errors for empty slots and zero-capacity pools.
+- Expose `SlabPool::validate_nonempty` to distinguish invalid consumer
+  configuration from temporary pool exhaustion.
+- Cover nonempty validation and canonical dependency boundaries with tests.
+
+### Changed
+
+- Re-export the canonical core error from the native backend; retain the
+  existing native import path. The new enum variants require downstream
+  exhaustive matches to be updated.
+- Synchronize all four workspace crates and dependency requirements to 0.3.0.
+
 ## [0.2.0] - 2026-12-15
 
 ### Changed
@@ -54,6 +71,7 @@ No memory API or runtime implementation changes compared with 0.1.0.
   owned, batch and group reservations, and optional CPU dispatch.
 - Optional lazy aligned pool with explicit idle reclamation.
 
+[0.3.0]: https://github.com/F000NKKK/mem-materia/compare/v.0.2.0...HEAD
 [0.2.0]: https://github.com/F000NKKK/mem-materia/releases/tag/v.0.2.0
 [0.1.1]: https://github.com/F000NKKK/mem-materia/releases/tag/v.0.1.1
 [0.1.0]: https://crates.io/crates/mem-materia/0.1.0

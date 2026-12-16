@@ -28,11 +28,11 @@ Portable, dependency-free `no_std` contracts for initialized aligned storage and
 
 ## 📦 Installation
 
-Version 0.2.0 requires Rust 1.100.0 or newer (edition 2024).
+Version 0.3.0 requires Rust 1.100.0 or newer (edition 2024).
 
 ```toml
 [dependencies]
-mem-materia-platform = "0.2.0"
+mem-materia-platform = "0.3.0"
 ```
 
 ## 🎓 Quick Start

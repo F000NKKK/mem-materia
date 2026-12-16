@@ -29,13 +29,13 @@ Native storage implementation backed by Rust's global allocator. Provides explic
 
 ## 📦 Installation
 
-Version 0.2.0 requires Rust 1.100.0 or newer (edition 2024).
+Version 0.3.0 requires Rust 1.100.0 or newer (edition 2024).
 
 ```toml
 [dependencies]
-mem-materia-backend-native = "0.2.0"
+mem-materia-backend-native = "0.3.0"
 # Optional features:
-# mem-materia-backend-native = { version = "0.2.0", features = ["runtime-dispatch", "aligned-pool"] }
+# mem-materia-backend-native = { version = "0.3.0", features = ["runtime-dispatch", "aligned-pool"] }
 ```
 
 ## 🎓 Quick Start
