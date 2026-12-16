@@ -34,6 +34,10 @@ pub enum PoolError {
     Exhausted,
     /// The requested layout differs from the fixed pool layout.
     LayoutMismatch,
+    /// A consumer requires nonzero slot size, but the pool has empty slots.
+    EmptySlot,
+    /// A consumer requires at least one slot, but the pool has zero capacity.
+    EmptyPool,
 }
 
 impl fmt::Display for PoolError {
@@ -43,6 +47,8 @@ impl fmt::Display for PoolError {
             Self::Allocation => "pool allocation failed",
             Self::Exhausted => "pool exhausted",
             Self::LayoutMismatch => "pool layout mismatch",
+            Self::EmptySlot => "pool slot size is zero",
+            Self::EmptyPool => "pool capacity is zero",
         })
     }
 }
@@ -255,6 +261,19 @@ impl SlabPool {
     /// Total logical number of slots.
     pub fn capacity(&self) -> usize {
         self.0.capacity
+    }
+
+    /// Validates that this pool can provide nonempty buffers.
+    ///
+    /// Empty pools remain valid for consumers that do not require payload storage.
+    pub fn validate_nonempty(&self) -> Result<(), PoolError> {
+        if self.layout().size() == 0 {
+            return Err(PoolError::EmptySlot);
+        }
+        if self.capacity() == 0 {
+            return Err(PoolError::EmptyPool);
+        }
+        Ok(())
     }
 
     /// Size of the allocated slab, including alignment padding.
