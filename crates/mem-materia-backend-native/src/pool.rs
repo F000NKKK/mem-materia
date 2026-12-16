@@ -697,3 +697,21 @@ mod tests {
         assert_eq!(Arc::strong_count(&pool.0), 1);
     }
 }
+
+#[cfg(test)]
+mod nonempty_validation_tests {
+    use super::*;
+
+    #[test]
+    fn distinguishes_empty_slot_and_zero_capacity() {
+        let empty_slot = SlabPool::new(Layout::from_size_align(0, 64).unwrap(), 1).unwrap();
+        let empty_pool = SlabPool::new(Layout::from_size_align(64, 64).unwrap(), 0).unwrap();
+        let usable = SlabPool::new(Layout::from_size_align(64, 64).unwrap(), 1).unwrap();
+        assert_eq!(empty_slot.validate_nonempty(), Err(PoolError::EmptySlot));
+        assert_eq!(empty_pool.validate_nonempty(), Err(PoolError::EmptyPool));
+        assert_eq!(usable.validate_nonempty(), Ok(()));
+        let _lease = usable.try_acquire().unwrap();
+        assert_eq!(usable.validate_nonempty(), Ok(()));
+        assert!(matches!(usable.try_acquire(), Err(PoolError::Exhausted)));
+    }
+}
