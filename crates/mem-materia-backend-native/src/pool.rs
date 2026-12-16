@@ -23,37 +23,7 @@ mod zero;
 #[repr(align(64))]
 struct BitmapWord(AtomicUsize);
 
-/// Failure to construct or acquire from a bounded pool.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PoolError {
-    /// The slab size or alignment exceeds the supported allocation layout.
-    InvalidLayout,
-    /// The underlying allocator could not allocate slab or bitmap storage.
-    Allocation,
-    /// No slot was claimed during the nonblocking scan.
-    Exhausted,
-    /// The requested layout differs from the fixed pool layout.
-    LayoutMismatch,
-    /// A consumer requires nonzero slot size, but the pool has empty slots.
-    EmptySlot,
-    /// A consumer requires at least one slot, but the pool has zero capacity.
-    EmptyPool,
-}
-
-impl fmt::Display for PoolError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::InvalidLayout => "pool slab layout overflow",
-            Self::Allocation => "pool allocation failed",
-            Self::Exhausted => "pool exhausted",
-            Self::LayoutMismatch => "pool layout mismatch",
-            Self::EmptySlot => "pool slot size is zero",
-            Self::EmptyPool => "pool capacity is zero",
-        })
-    }
-}
-
-impl core::error::Error for PoolError {}
+pub use mem_materia_core::PoolError;
 
 struct Inner {
     // This owner is only used for its raw pointer and final deallocation.
