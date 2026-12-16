@@ -15,6 +15,7 @@ jobs:
       - name: Check declared crate architecture
         run: |
           python3 scripts/check_architecture.py --self-test
+          python3 -B scripts/test_release.py
           python3 scripts/check_architecture.py
 
   test:

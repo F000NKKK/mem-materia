@@ -108,3 +108,15 @@ cargo +1.100.0 test --workspace --all-features
 ```
 
 See the architecture and repository CI for the supported feature matrix.
+
+### Workspace releases
+
+Run `python3 scripts/release.py --bump minor --dry-run` to preview a release.
+Keep release notes under `## [Unreleased]` in `CHANGELOG.md` before bumping.
+Without `--publish` the script prepares the files locally for review. With
+`--publish` it requires Cargo registry credentials and authenticated `gh`,
+checks the workspace, commits the bump, publishes crates in dependency order
+and verifies the registry archives before creating one tag and GitHub release.
+If interrupted, resume from the same commit with `python3 scripts/release.py --publish`.
+For a version that was already bumped manually, use `--finalize` to date
+its existing changelog entry without bumping it again.
