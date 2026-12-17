@@ -91,6 +91,11 @@ impl<T> Slab<T> {
         Ok(self.insert(value))
     }
 
+    /// Returns whether an index currently holds a value.
+    pub fn contains(&self, index: usize) -> bool {
+        self.get(index).is_some()
+    }
+
     /// Borrows an occupied slot.
     pub fn get(&self, index: usize) -> Option<&T> {
         match self.slots.get(index)? {
@@ -204,6 +209,11 @@ impl<T> GenerationalSlab<T> {
         })
     }
 
+    /// Returns whether the key identifies a live insertion.
+    pub fn contains(&self, key: GenerationKey) -> bool {
+        self.get(key).is_some()
+    }
+
     /// Borrows a value if the key still identifies its insertion.
     pub fn get(&self, key: GenerationKey) -> Option<&T> {
         let (generation, value) = self.slots.get(key.index)?;
@@ -218,7 +228,10 @@ impl<T> GenerationalSlab<T> {
 
     /// Removes a value if its key is current.
     pub fn remove(&mut self, key: GenerationKey) -> Option<T> {
-        self.get(key)?;
+        let (generation, _) = self.slots.get(key.index)?;
+        if *generation != key.generation {
+            return None;
+        }
         self.slots.remove(key.index).map(|(_, value)| value)
     }
 }
@@ -274,6 +287,11 @@ impl<T> GenerationalPool<T> {
         self.slab.iter()
     }
 
+    /// Returns whether the key identifies a live insertion.
+    pub fn contains(&self, key: GenerationKey) -> bool {
+        self.slab.contains(key)
+    }
+
     /// Borrows a live value.
     pub fn get(&self, key: GenerationKey) -> Option<&T> {
         self.slab.get(key)
@@ -293,6 +311,18 @@ impl<T> GenerationalPool<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn membership_tracks_live_generations() {
+        let mut pool = GenerationalPool::try_new(1).unwrap();
+        let old = pool.try_insert(10).unwrap();
+        assert!(pool.contains(old));
+        pool.remove(old);
+        assert!(!pool.contains(old));
+        let current = pool.try_insert(20).unwrap();
+        assert!(!pool.contains(old));
+        assert!(pool.contains(current));
+    }
 
     #[test]
     fn clear_preserves_capacity_and_invalidates_old_keys() {
