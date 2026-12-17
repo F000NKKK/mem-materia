@@ -2,7 +2,7 @@ use alloc::vec::Vec;
 
 enum Slot<T> {
     Occupied(T),
-    Free(Option<usize>),
+    Free(usize),
 }
 
 /// Indexed storage with reusable vacant slots.
@@ -10,7 +10,7 @@ enum Slot<T> {
 /// Removed indices may be reused; callers must not retain stale indices.
 pub struct Slab<T> {
     slots: Vec<Slot<T>>,
-    free: Option<usize>,
+    free: usize,
     len: usize,
 }
 
@@ -25,7 +25,7 @@ impl<T> Slab<T> {
     pub const fn new() -> Self {
         Self {
             slots: Vec::new(),
-            free: None,
+            free: usize::MAX,
             len: 0,
         }
     }
@@ -50,7 +50,8 @@ impl<T> Slab<T> {
 
     /// Inserts a value, reusing a vacant slot when available.
     pub fn insert(&mut self, value: T) -> usize {
-        let index = if let Some(index) = self.free {
+        let index = if self.free != usize::MAX {
+            let index = self.free;
             let Slot::Free(next) = &self.slots[index] else {
                 unreachable!("free list invariant");
             };
@@ -85,7 +86,7 @@ impl<T> Slab<T> {
 
     /// Inserts without panicking on allocation failure, returning the input on failure.
     pub fn try_insert(&mut self, value: T) -> Result<usize, T> {
-        if self.free.is_none() && self.slots.try_reserve(1).is_err() {
+        if self.free == usize::MAX && self.slots.try_reserve(1).is_err() {
             return Err(value);
         }
         Ok(self.insert(value))
@@ -127,7 +128,7 @@ impl<T> Slab<T> {
         let Slot::Occupied(value) = core::mem::replace(slot, Slot::Free(self.free)) else {
             unreachable!("occupied slot invariant");
         };
-        self.free = Some(index);
+        self.free = index;
         self.len -= 1;
         Some(value)
     }
@@ -315,6 +316,20 @@ impl<T> GenerationalPool<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_free_list_reuses_multiple_slots_in_lifo_order() {
+        let mut slab = Slab::new();
+        for value in 0..4 {
+            slab.insert(value);
+        }
+        assert_eq!(slab.remove(1), Some(1));
+        assert_eq!(slab.remove(3), Some(3));
+        assert_eq!(slab.try_insert(10), Ok(3));
+        assert_eq!(slab.try_insert(20), Ok(1));
+        assert_eq!(slab.try_insert(30), Ok(4));
+        assert_eq!(slab.len(), 5);
+    }
 
     #[test]
     fn membership_tracks_live_generations() {
