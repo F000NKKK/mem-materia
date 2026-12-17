@@ -12,6 +12,13 @@ packages share a release version.
 - Expose `SlabPool::validate_nonempty` to distinguish invalid consumer
   configuration from temporary pool exhaustion.
 - Cover nonempty validation and canonical dependency boundaries with tests.
+- Add `AlignedPool::try_new` for canonical typed construction errors while
+  retaining the existing constructor and checkout API.
+
+### Fixed
+
+- Reject unrepresentable slab bitmap and lazy pool descriptor layouts as
+  `PoolError::InvalidLayout` before any allocation attempt.
 
 ### Changed
 

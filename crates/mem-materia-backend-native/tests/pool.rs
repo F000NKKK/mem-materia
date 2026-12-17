@@ -52,6 +52,11 @@ fn invalid_layout_and_mismatched_request_do_not_consume_credits() {
         SlabPool::new(layout, usize::MAX).unwrap_err(),
         PoolError::InvalidLayout
     );
+    // Zero-size payloads must still validate their bitmap allocation layout.
+    assert_eq!(
+        SlabPool::new(Layout::from_size_align(0, 1).unwrap(), usize::MAX).unwrap_err(),
+        PoolError::InvalidLayout
+    );
     let pool = SlabPool::new(layout, 1).unwrap();
     assert_eq!(
         pool.allocate(Layout::from_size_align(32, 64).unwrap())

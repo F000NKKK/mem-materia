@@ -199,6 +199,7 @@ impl SlabPool {
         let slab_layout =
             Layout::from_size_align(size, layout.align()).map_err(|_| PoolError::InvalidLayout)?;
         let words = capacity.div_ceil(BITS);
+        Layout::array::<BitmapWord>(words).map_err(|_| PoolError::InvalidLayout)?;
         let mut occupied = Vec::new();
         occupied
             .try_reserve_exact(words)

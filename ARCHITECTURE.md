@@ -104,6 +104,8 @@ released after it has passed that word. No fairness or wait guarantee.
 
 The opt-in `aligned-pool` feature retains `AlignedPool::new(Layout, NonZeroUsize)`
 and `try_acquire() -> Result<Option<AlignedLease>, AllocationError>`.
+New callers can use `AlignedPool::try_new` with the canonical `PoolError` to
+separate unrepresentable payload or descriptor layouts from allocation failure.
 Payload allocations are lazy, slot credits include allocations and releases
 in progress, and idle blocks can be released with `reclaim_idle`.
 Outstanding leases remain valid after pool destruction. This std-based

@@ -1,7 +1,7 @@
 #![cfg(feature = "aligned-pool")]
 
 use core::{alloc::Layout, num::NonZeroUsize};
-use mem_materia::{Buffer, SharedBuffer, native::AlignedPool};
+use mem_materia::{Buffer, PoolError, SharedBuffer, native::AlignedPool};
 
 fn pool(count: usize) -> AlignedPool {
     AlignedPool::new(
@@ -73,11 +73,31 @@ fn concurrent_leases_cannot_exceed_the_slot_budget() {
 
 #[test]
 fn an_unrepresentable_pool_budget_fails_without_allocating_payloads() {
-    assert!(
-        AlignedPool::new(
-            Layout::from_size_align(isize::MAX as usize, 1).unwrap(),
-            NonZeroUsize::new(3).unwrap(),
-        )
-        .is_err()
-    );
+    let layout = Layout::from_size_align(isize::MAX as usize, 1).unwrap();
+    let limit = NonZeroUsize::new(3).unwrap();
+    assert!(matches!(
+        AlignedPool::try_new(layout, limit),
+        Err(PoolError::InvalidLayout)
+    ));
+    assert!(AlignedPool::new(layout, limit).is_err());
+}
+
+#[test]
+fn unrepresentable_descriptor_layout_is_not_an_allocation_failure() {
+    let layout = Layout::from_size_align(0, 1).unwrap();
+    assert!(matches!(
+        AlignedPool::try_new(layout, NonZeroUsize::MAX),
+        Err(PoolError::InvalidLayout)
+    ));
+}
+
+#[test]
+fn typed_constructor_preserves_lazy_checkout_and_capacity() {
+    let layout = Layout::from_size_align(8, 8).unwrap();
+    let pool = AlignedPool::try_new(layout, NonZeroUsize::MIN).unwrap();
+    assert_eq!(pool.max_payload_bytes(), 8);
+    let lease = pool.try_acquire().unwrap().unwrap();
+    assert!(pool.try_acquire().unwrap().is_none());
+    drop(lease);
+    assert!(pool.try_acquire().unwrap().is_some());
 }

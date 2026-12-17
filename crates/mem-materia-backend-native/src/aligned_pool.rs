@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use mem_materia_platform::StorageProvider;
 
-use crate::{AlignedStorage, AllocationError, GlobalHeap};
+use crate::{AlignedStorage, AllocationError, GlobalHeap, PoolError};
 
 /// A fixed-layout pool of initialized allocations with a hard slot limit.
 ///
@@ -55,13 +55,23 @@ impl AlignedPool {
     /// Fails if the pool's total payload limit cannot be represented or its
     /// descriptor reservation cannot be satisfied.
     pub fn new(layout: Layout, limit: NonZeroUsize) -> Result<Self, AllocationError> {
+        Self::try_new(layout, limit).map_err(|_| AllocationError)
+    }
+
+    /// Constructs a lazy pool with a typed configuration or allocation error.
+    ///
+    /// Returns [`PoolError::InvalidLayout`] if the payload budget or descriptor
+    /// layout cannot be represented, and [`PoolError::Allocation`] if the
+    /// descriptor allocation fails. No payload storage is allocated.
+    pub fn try_new(layout: Layout, limit: NonZeroUsize) -> Result<Self, PoolError> {
         layout
             .size()
             .checked_mul(limit.get())
-            .ok_or(AllocationError)?;
+            .ok_or(PoolError::InvalidLayout)?;
+        Layout::array::<AlignedStorage>(limit.get()).map_err(|_| PoolError::InvalidLayout)?;
         let mut idle = Vec::new();
         idle.try_reserve_exact(limit.get())
-            .map_err(|_| AllocationError)?;
+            .map_err(|_| PoolError::Allocation)?;
         Ok(Self {
             inner: Arc::new(Inner {
                 layout,

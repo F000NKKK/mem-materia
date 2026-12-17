@@ -25,7 +25,7 @@ Native storage implementation backed by Rust's global allocator. Provides explic
 - `GlobalHeap` / `AlignedStorage`: individually owned zero-initialized aligned allocations.
 - `SlabPool`: fixed-layout bounded slab with exclusive owned or borrowed leases, locality-aware acquisition, and batch/group reservations.
 - `runtime-dispatch`: optional hardware capability detection and batch bitmap kernel selection.
-- `aligned-pool`: optional lazy `AlignedPool` with a slot limit and explicit idle reclamation.
+- `aligned-pool`: optional lazy `AlignedPool` with a slot limit and explicit idle reclamation; `try_new` distinguishes invalid layouts from allocation failure.
 
 ## 📦 Installation
 

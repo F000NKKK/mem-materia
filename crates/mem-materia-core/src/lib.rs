@@ -14,9 +14,9 @@ pub use chain::{BufferChain, Cursor};
 /// Failure to construct or acquire from a bounded pool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PoolError {
-    /// The slab size or alignment exceeds the supported allocation layout.
+    /// The payload budget or pool metadata exceeds the supported allocation layout.
     InvalidLayout,
-    /// The underlying allocator could not allocate slab or bitmap storage.
+    /// The underlying allocator could not allocate pool storage or metadata.
     Allocation,
     /// No slot was claimed during the nonblocking scan.
     Exhausted,
@@ -31,7 +31,7 @@ pub enum PoolError {
 impl core::fmt::Display for PoolError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(match self {
-            Self::InvalidLayout => "pool slab layout overflow",
+            Self::InvalidLayout => "pool layout overflow",
             Self::Allocation => "pool allocation failed",
             Self::Exhausted => "pool exhausted",
             Self::LayoutMismatch => "pool layout mismatch",

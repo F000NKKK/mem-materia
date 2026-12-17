@@ -47,6 +47,7 @@ selects a supported batch bitmap kernel when the pool is constructed.
 The opt-in `aligned-pool` feature instead exposes `AlignedPool`: lazy,
 individually allocated storage with explicit idle reclamation and a slot
 limit. It uses `std` synchronization and returns `Ok(None)` at capacity.
+Use `AlignedPool::try_new` for typed construction errors (`PoolError`).
 Both pools preserve owner identity; neither implicitly falls back to the other.
 OS page mappings and downstream I/O integration remain separate work.
 
