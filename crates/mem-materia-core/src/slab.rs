@@ -170,3 +170,70 @@ impl<T> GenerationalSlab<T> {
         self.slots.remove(key.index).map(|(_, value)| value)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slab_reuses_vacancies_without_disturbing_live_values() {
+        let mut slab = Slab::new();
+        let a = slab.insert(10);
+        let b = slab.insert(20);
+        let c = slab.insert(30);
+        assert_eq!(slab.remove(b), Some(20));
+        assert_eq!(slab.remove(b), None);
+        assert_eq!(slab.get(b), None);
+        assert_eq!(slab.insert(40), b);
+        assert_eq!(slab.get(a), Some(&10));
+        assert_eq!(slab.get(c), Some(&30));
+        assert_eq!(slab.len(), 3);
+        assert_eq!(slab.remove(usize::MAX), None);
+        *slab.get_mut(b).unwrap() = 50;
+        assert_eq!(slab.remove(b), Some(50));
+        assert_eq!(slab.remove(a), Some(10));
+        assert_eq!(slab.remove(c), Some(30));
+        assert!(slab.is_empty());
+    }
+
+    #[test]
+    fn stale_keys_cannot_read_mutate_or_remove_reused_slots() {
+        let mut slab = GenerationalSlab::new();
+        let old = slab.try_insert(10).unwrap();
+        assert_eq!(slab.remove(old), Some(10));
+        let current = slab.try_insert(20).unwrap();
+        assert_eq!(old.index(), current.index());
+        assert_ne!(old.generation(), current.generation());
+        assert_eq!(slab.get(old), None);
+        assert_eq!(slab.get_mut(old), None);
+        assert_eq!(slab.remove(old), None);
+        *slab.get_mut(current).unwrap() = 30;
+        assert_eq!(slab.get(current), Some(&30));
+        assert_eq!(slab.len(), 1);
+    }
+
+    #[test]
+    fn generation_exhaustion_preserves_live_values_and_rejected_input() {
+        let mut slab = GenerationalSlab::new();
+        slab.next_generation = u64::MAX - 1;
+        let key = slab.try_insert(10).unwrap();
+        assert_eq!(key.generation(), u64::MAX - 1);
+        assert_eq!(slab.try_insert(20), Err(20));
+        assert_eq!(slab.get(key), Some(&10));
+        assert_eq!(slab.remove(key), Some(10));
+        assert_eq!(slab.try_insert(30), Err(30));
+        assert!(slab.is_empty());
+    }
+
+    #[test]
+    fn repeated_reuse_does_not_grow_slot_storage() {
+        let mut slab = GenerationalSlab::new();
+        for value in 0..10_000 {
+            let key = slab.try_insert(value).unwrap();
+            assert_eq!(key.index(), 0);
+            assert_eq!(slab.remove(key), Some(value));
+            assert_eq!(slab.get(key), None);
+        }
+        assert_eq!(slab.slots.slots.len(), 1);
+    }
+}
