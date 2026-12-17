@@ -264,6 +264,18 @@ mod sharded_tests {
     use super::*;
 
     #[test]
+    fn shard_routing_accepts_wrapped_worker_hints() {
+        for count in [1, 2, 3, 4, 7, 8] {
+            let pool = ShardedGenerationalPool::try_new(count, count).unwrap();
+            for hint in [0, count, count + 1, usize::MAX] {
+                let key = pool.try_insert_from(hint, hint).unwrap();
+                assert_eq!(key.shard, hint % count);
+                assert_eq!(pool.remove(key), Some(hint));
+            }
+        }
+    }
+
+    #[test]
     fn zero_capacity_rejects_insertions() {
         let pool = ShardedGenerationalPool::try_new(0, 8).unwrap();
         assert_eq!(pool.capacity(), 0);
