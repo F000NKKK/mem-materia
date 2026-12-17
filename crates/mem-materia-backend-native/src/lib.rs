@@ -181,6 +181,21 @@ impl<T> ShardedGenerationalPool<T> {
         Err(value)
     }
 
+    /// Attempts removal without waiting for a contended shard.
+    ///
+    /// Returns Err(key) on contention, Ok(None) for a stale key.
+    pub fn try_remove(&self, key: ShardedKey) -> Result<Option<T>, ShardedKey> {
+        let Some(shard) = self.shards.get(key.shard) else {
+            return Ok(None);
+        };
+        let mut pool = match shard.0.try_lock() {
+            Ok(pool) => pool,
+            Err(std::sync::TryLockError::Poisoned(error)) => error.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return Err(key),
+        };
+        Ok(pool.remove(key.key))
+    }
+
     /// Removes a current key, waiting only for its own shard.
     pub fn remove(&self, key: ShardedKey) -> Option<T> {
         self.shards.get(key.shard)?.0.lock().unwrap_or_else(|error| error.into_inner()).remove(key.key)
@@ -198,6 +213,17 @@ impl<T> ShardedGenerationalPool<T> {
 #[cfg(all(test, feature = "aligned-pool"))]
 mod sharded_tests {
     use super::*;
+
+    #[test]
+    fn nonblocking_remove_distinguishes_contention_and_stale_keys() {
+        let pool = ShardedGenerationalPool::try_new(1, 1).unwrap();
+        let key = pool.try_insert(42).unwrap();
+        let guard = pool.shards[0].0.lock().unwrap();
+        assert_eq!(pool.try_remove(key), Err(key));
+        drop(guard);
+        assert_eq!(pool.try_remove(key), Ok(Some(42)));
+        assert_eq!(pool.try_remove(key), Ok(None));
+    }
 
     #[test]
     fn concurrent_churn_with_worker_hints() {
