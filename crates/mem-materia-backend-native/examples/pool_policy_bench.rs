@@ -31,7 +31,7 @@ mod bench {
             let layout = Layout::from_size_align(size, 64).unwrap();
             let portable = SlabPool::new_with_disabled(layout, bits, Capability::BMI2).unwrap();
             let auto = SlabPool::new(layout, bits).unwrap();
-            assert_eq!(portable.batch_capability(), Capability::NONE);
+            assert_eq!(portable.batch_capability(), Capability::empty());
             eprintln!("selected: {:?}", auto.batch_capability());
             for (case, available) in [
                 ("dense", usize::MAX),

@@ -27,12 +27,9 @@ fn native_provider_and_disabled_pool_share_the_public_domain() {
     use mem_materia::native::{SlabPool, hardware::NativeCapabilities};
 
     let available: Capability = NativeCapabilities.capabilities();
-    let pool = SlabPool::new_with_disabled(
-        Layout::from_size_align(64, 64).unwrap(),
-        8,
-        Capability::ALL,
-    )
-    .unwrap();
+    let pool =
+        SlabPool::new_with_disabled(Layout::from_size_align(64, 64).unwrap(), 8, Capability::ALL)
+            .unwrap();
     assert!(pool.batch_capability().is_empty());
     assert!(available.contains(pool.batch_capability()));
 }

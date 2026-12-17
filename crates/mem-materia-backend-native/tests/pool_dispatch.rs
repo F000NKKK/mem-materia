@@ -12,16 +12,16 @@ fn policy_is_immutable_and_cannot_enable_unsupported_features() {
     let auto = SlabPool::new(layout, 64).unwrap();
     let portable = SlabPool::new_with_disabled(layout, 64, Capability::BMI2).unwrap();
     assert!(features().contains(auto.batch_capability()));
-    assert_eq!(portable.batch_capability(), Capability::NONE);
+    assert_eq!(portable.batch_capability(), Capability::empty());
     assert_eq!(auto.clone().batch_capability(), auto.batch_capability());
-    assert_eq!(portable.clone().batch_capability(), Capability::NONE);
+    assert_eq!(portable.clone().batch_capability(), Capability::empty());
     #[cfg(all(target_arch = "x86_64", not(miri)))]
     assert_eq!(
         auto.batch_capability(),
         if features().contains(Capability::BMI2) {
             Capability::BMI2
         } else {
-            Capability::NONE
+            Capability::empty()
         }
     );
 }
