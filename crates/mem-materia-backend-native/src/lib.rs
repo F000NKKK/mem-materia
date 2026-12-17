@@ -638,6 +638,21 @@ mod atomic_slot_tests {
     }
 
     #[test]
+    fn last_generation_is_retired_after_removal() {
+        use core::sync::atomic::Ordering;
+        let pool = AtomicGenerationalPool::try_new(1).unwrap();
+        pool.slots[0].store(u64::from(u32::MAX - 1) << 32, Ordering::Relaxed);
+        let value = NonZeroU32::new(1).unwrap();
+        let key = pool.try_claim(0, value).unwrap();
+        assert_eq!(key.generation, u32::MAX);
+        assert_eq!(pool.remove(key), Some(value));
+        assert_eq!(pool.get(key), None);
+        assert_eq!(pool.try_claim(0, value), None);
+        assert_eq!(pool.try_insert_from(0, value), Err(value));
+        assert_eq!(pool.occupied[0].load(Ordering::Relaxed), u64::MAX);
+    }
+
+    #[test]
     fn summary_tracks_full_to_nonfull_transition() {
         use core::sync::atomic::Ordering;
         let pool = AtomicGenerationalPool::try_new(65).unwrap();
