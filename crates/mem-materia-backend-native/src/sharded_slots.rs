@@ -348,6 +348,18 @@ mod sharded_tests {
     }
 
     #[test]
+    fn shared_borrow_recovers_after_callback_panic() {
+        let pool = ShardedGenerationalPool::try_new(1, 1).unwrap();
+        let key = pool.try_insert(42usize).unwrap();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            pool.with(key, |_| panic!("shared callback panic"));
+        }));
+        assert!(result.is_err());
+        assert_eq!(pool.try_with(key, |value| *value), Ok(Some(42)));
+        assert_eq!(pool.remove(key), Some(42));
+    }
+
+    #[test]
     fn blocking_mutable_borrow_recovers_after_callback_panic() {
         let pool = ShardedGenerationalPool::try_new(1, 1).unwrap();
         let key = pool.try_insert(10usize).unwrap();
