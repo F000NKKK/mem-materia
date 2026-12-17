@@ -741,6 +741,69 @@ mod atomic_slot_tests {
     }
 
     #[test]
+    fn concurrent_search_reuses_every_vacancy_across_summary_words() {
+        use alloc::vec::Vec;
+        use std::{sync::Barrier, thread};
+
+        const CAPACITY: usize = 4098;
+        const VACANT: [usize; 8] = [0, 63, 64, 127, 128, 4095, 4096, 4097];
+        const ITERATIONS: u32 = 2000;
+        let pool = AtomicGenerationalPool::try_new(CAPACITY).unwrap();
+        let held: Vec<_> = (0..CAPACITY)
+            .filter(|index| !VACANT.contains(index))
+            .map(|index| pool.try_claim(index, NonZeroU32::MAX).unwrap())
+            .collect();
+        let start = Barrier::new(VACANT.len());
+        thread::scope(|scope| {
+            for worker in 0..VACANT.len() {
+                let (pool, start) = (&pool, &start);
+                scope.spawn(move || {
+                    start.wait();
+                    for pass in 0..ITERATIONS {
+                        let value =
+                            NonZeroU32::new(((worker as u32 + 1) << 16) | (pass + 1)).unwrap();
+                        let hint = VACANT[(worker + pass as usize) % VACANT.len()];
+                        let key = (0..4096)
+                            .find_map(|_| match pool.try_insert_from(hint, value) {
+                                Ok(key) => Some(key),
+                                Err(returned) => {
+                                    assert_eq!(returned, value);
+                                    thread::yield_now();
+                                    None
+                                }
+                            })
+                            .expect("bounded retry found a vacant slot");
+                        assert!(VACANT.contains(&key.index));
+                        assert_eq!(pool.get(key), Some(value));
+                        assert_eq!(pool.remove(key), Some(value));
+                        assert_eq!(pool.get(key), None);
+                        assert_eq!(pool.remove(key), None);
+                    }
+                });
+            }
+        });
+
+        let recovered: Vec<_> = VACANT
+            .into_iter()
+            .map(|index| {
+                let key = pool.try_insert_from(index, NonZeroU32::MIN).unwrap();
+                assert_eq!(key.index, index);
+                key
+            })
+            .collect();
+        assert_eq!(
+            pool.try_insert_from(0, NonZeroU32::MIN),
+            Err(NonZeroU32::MIN)
+        );
+        for key in recovered {
+            assert_eq!(pool.remove(key), Some(NonZeroU32::MIN));
+        }
+        for key in held {
+            assert_eq!(pool.remove(key), Some(NonZeroU32::MAX));
+        }
+    }
+
+    #[test]
     fn last_generation_is_retired_after_removal() {
         use core::sync::atomic::Ordering;
         let pool = AtomicGenerationalPool::try_new(1).unwrap();
