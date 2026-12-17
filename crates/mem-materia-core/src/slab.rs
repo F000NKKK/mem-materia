@@ -66,6 +66,14 @@ impl<T> Slab<T> {
         index
     }
 
+    /// Iterates over occupied slots in index order.
+    pub fn iter(&self) -> impl Iterator<Item = (usize, &T)> {
+        self.slots.iter().enumerate().filter_map(|(index, slot)| match slot {
+            Slot::Occupied(value) => Some((index, value)),
+            Slot::Free(_) => None,
+        })
+    }
+
     /// Borrows an occupied slot.
     pub fn get(&self, index: usize) -> Option<&T> {
         match self.slots.get(index)? {
@@ -165,6 +173,13 @@ impl<T> GenerationalSlab<T> {
         Ok(GenerationKey { index, generation })
     }
 
+    /// Iterates over live keys and values in index order.
+    pub fn iter(&self) -> impl Iterator<Item = (GenerationKey, &T)> {
+        self.slots.iter().map(|(index, (generation, value))| {
+            (GenerationKey { index, generation: *generation }, value)
+        })
+    }
+
     /// Borrows a value if the key still identifies its insertion.
     pub fn get(&self, key: GenerationKey) -> Option<&T> {
         let (generation, value) = self.slots.get(key.index)?;
@@ -225,6 +240,11 @@ impl<T> GenerationalPool<T> {
         self.slab.try_insert(value)
     }
 
+    /// Iterates over live keys and values in index order.
+    pub fn iter(&self) -> impl Iterator<Item = (GenerationKey, &T)> {
+        self.slab.iter()
+    }
+
     /// Borrows a live value.
     pub fn get(&self, key: GenerationKey) -> Option<&T> {
         self.slab.get(key)
@@ -244,6 +264,17 @@ impl<T> GenerationalPool<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn iteration_skips_vacancies_and_returns_current_keys() {
+        let mut slab = GenerationalSlab::new();
+        let old = slab.try_insert(10).unwrap();
+        let live = slab.try_insert(20).unwrap();
+        slab.remove(old);
+        assert!(slab.iter().eq([(live, &20)]));
+        let current = slab.try_insert(30).unwrap();
+        assert!(slab.iter().eq([(current, &30), (live, &20)]));
+    }
 
     #[test]
     fn reserve_accounts_for_existing_vacancies() {
