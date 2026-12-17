@@ -454,6 +454,7 @@ pub struct AtomicSlotKey {
 #[cfg(target_has_atomic = "64")]
 pub struct AtomicGenerationalPool {
     slots: alloc::vec::Vec<core::sync::atomic::AtomicU64>,
+    occupied: alloc::vec::Vec<core::sync::atomic::AtomicU64>,
 }
 
 #[cfg(target_has_atomic = "64")]
@@ -463,7 +464,11 @@ impl AtomicGenerationalPool {
         let mut slots = alloc::vec::Vec::new();
         slots.try_reserve_exact(capacity).map_err(|_| mem_materia_core::PoolError::Allocation)?;
         slots.resize_with(capacity, || core::sync::atomic::AtomicU64::new(0));
-        Ok(Self { slots })
+        let mut occupied = alloc::vec::Vec::new();
+        let words = capacity.div_ceil(64);
+        occupied.try_reserve_exact(words).map_err(|_| mem_materia_core::PoolError::Allocation)?;
+        occupied.resize_with(words, || core::sync::atomic::AtomicU64::new(0));
+        Ok(Self { slots, occupied })
     }
 
     /// Returns the number of allocated slots, including retired slots.
@@ -483,9 +488,24 @@ impl AtomicGenerationalPool {
             return Err(value);
         }
         let start = hint % count;
-        for index in (start..count).chain(0..start) {
-            if let Some(key) = self.try_claim(index, value) {
-                return Ok(key);
+        use core::sync::atomic::Ordering;
+        for (lo, hi) in [(start, count), (0, start)] {
+            if lo == hi {
+                continue;
+            }
+            for word in lo / 64..=(hi - 1) / 64 {
+                let base = word * 64;
+                let lower = lo.saturating_sub(base);
+                let upper = (hi - base).min(64);
+                let mask = (u64::MAX << lower) & (u64::MAX >> (64 - upper));
+                let mut candidates = !self.occupied[word].load(Ordering::Relaxed) & mask;
+                while candidates != 0 {
+                    let bit = candidates.trailing_zeros() as usize;
+                    candidates &= candidates - 1;
+                    if let Some(key) = self.try_claim(base + bit, value) {
+                        return Ok(key);
+                    }
+                }
             }
         }
         Err(value)
@@ -495,13 +515,19 @@ impl AtomicGenerationalPool {
     pub fn try_claim(&self, index: usize, value: core::num::NonZeroU32) -> Option<AtomicSlotKey> {
         use core::sync::atomic::Ordering;
         let slot = self.slots.get(index)?;
-        let old = slot.load(Ordering::Relaxed);
-        if old as u32 != 0 {
+        let mask = 1u64 << (index % 64);
+        let bitmap = &self.occupied[index / 64];
+        if bitmap.fetch_or(mask, Ordering::Acquire) & mask != 0 {
             return None;
         }
-        let generation = ((old >> 32) as u32).checked_add(1)?;
+        let old = slot.load(Ordering::Relaxed);
+        let Some(generation) = ((old >> 32) as u32).checked_add(1) else {
+            // Permanently retired; keep the bitmap bit set.
+            return None;
+        };
+        debug_assert_eq!(old as u32, 0);
         let new = (u64::from(generation) << 32) | u64::from(value.get());
-        slot.compare_exchange(old, new, Ordering::AcqRel, Ordering::Relaxed).ok()?;
+        slot.store(new, Ordering::Release);
         Some(AtomicSlotKey { index, generation })
     }
 
@@ -524,6 +550,9 @@ impl AtomicGenerationalPool {
         }
         let value = core::num::NonZeroU32::new(old as u32)?;
         slot.compare_exchange(old, old & 0xffff_ffff_0000_0000, Ordering::AcqRel, Ordering::Relaxed).ok()?;
+        if key.generation != u32::MAX {
+            self.occupied[key.index / 64].fetch_and(!(1u64 << (key.index % 64)), Ordering::Release);
+        }
         Some(value)
     }
 }
