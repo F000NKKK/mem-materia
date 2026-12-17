@@ -137,6 +137,7 @@ struct PoolShard<T>(std::sync::Mutex<mem_materia_core::GenerationalPool<T>>);
 #[cfg(feature = "aligned-pool")]
 pub struct ShardedGenerationalPool<T> {
     shards: alloc::vec::Vec<PoolShard<T>>,
+    capacity: usize,
     cursor: core::sync::atomic::AtomicUsize,
 }
 
@@ -151,7 +152,12 @@ impl<T> ShardedGenerationalPool<T> {
             let size = capacity / count + usize::from(index < capacity % count);
             storage.push(PoolShard(std::sync::Mutex::new(mem_materia_core::GenerationalPool::try_new(size)?)));
         }
-        Ok(Self { shards: storage, cursor: core::sync::atomic::AtomicUsize::new(0) })
+        Ok(Self { shards: storage, capacity, cursor: core::sync::atomic::AtomicUsize::new(0) })
+    }
+
+    /// Returns the configured total capacity without locking any shard.
+    pub fn capacity(&self) -> usize {
+        self.capacity
     }
 
     /// Returns the number of independently synchronized shards.
@@ -162,6 +168,9 @@ impl<T> ShardedGenerationalPool<T> {
     /// Attempts insertion without allocating or waiting for busy shards.
     /// Returns the input if all shards are full or contended.
     pub fn try_insert(&self, value: T) -> Result<ShardedKey, T> {
+        if self.capacity == 0 {
+            return Err(value);
+        }
         let count = self.shards.len();
         let start = if count == 1 {
             0
@@ -174,6 +183,9 @@ impl<T> ShardedGenerationalPool<T> {
     /// Attempts insertion starting at a caller-selected shard.
     /// Stable worker hints avoid contention on the shared round-robin cursor.
     pub fn try_insert_from(&self, hint: usize, mut value: T) -> Result<ShardedKey, T> {
+        if self.capacity == 0 {
+            return Err(value);
+        }
         let count = self.shards.len();
         let start = if hint < count { hint } else if count.is_power_of_two() { hint & (count - 1) } else { hint % count };
         for shard in (start..count).chain(0..start) {
@@ -250,6 +262,14 @@ impl<T> ShardedGenerationalPool<T> {
 #[cfg(all(test, feature = "aligned-pool"))]
 mod sharded_tests {
     use super::*;
+
+    #[test]
+    fn zero_capacity_rejects_insertions() {
+        let pool = ShardedGenerationalPool::try_new(0, 8).unwrap();
+        assert_eq!(pool.capacity(), 0);
+        assert_eq!(pool.try_insert(42), Err(42));
+        assert_eq!(pool.try_insert_from(usize::MAX, 42), Err(42));
+    }
 
     #[test]
     fn callback_panic_does_not_invalidate_pool() {
