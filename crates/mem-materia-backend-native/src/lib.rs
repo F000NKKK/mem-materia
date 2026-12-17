@@ -129,10 +129,14 @@ pub struct ShardedKey {
     key: mem_materia_core::GenerationKey,
 }
 
+#[cfg(feature = "aligned-pool")]
+#[repr(align(64))]
+struct PoolShard<T>(std::sync::Mutex<mem_materia_core::GenerationalPool<T>>);
+
 /// Fixed-capacity typed pool with independent shard locks.
 #[cfg(feature = "aligned-pool")]
 pub struct ShardedGenerationalPool<T> {
-    shards: alloc::vec::Vec<std::sync::Mutex<mem_materia_core::GenerationalPool<T>>>,
+    shards: alloc::vec::Vec<PoolShard<T>>,
     cursor: core::sync::atomic::AtomicUsize,
 }
 
@@ -145,7 +149,7 @@ impl<T> ShardedGenerationalPool<T> {
         storage.try_reserve_exact(count).map_err(|_| mem_materia_core::PoolError::Allocation)?;
         for index in 0..count {
             let size = capacity / count + usize::from(index < capacity % count);
-            storage.push(std::sync::Mutex::new(mem_materia_core::GenerationalPool::try_new(size)?));
+            storage.push(PoolShard(std::sync::Mutex::new(mem_materia_core::GenerationalPool::try_new(size)?)));
         }
         Ok(Self { shards: storage, cursor: core::sync::atomic::AtomicUsize::new(0) })
     }
@@ -164,7 +168,7 @@ impl<T> ShardedGenerationalPool<T> {
         let count = self.shards.len();
         let start = hint % count;
         for shard in (start..count).chain(0..start) {
-            let mut pool = match self.shards[shard].try_lock() {
+            let mut pool = match self.shards[shard].0.try_lock() {
                 Ok(pool) => pool,
                 Err(std::sync::TryLockError::Poisoned(error)) => error.into_inner(),
                 Err(std::sync::TryLockError::WouldBlock) => continue,
@@ -179,13 +183,13 @@ impl<T> ShardedGenerationalPool<T> {
 
     /// Removes a current key, waiting only for its own shard.
     pub fn remove(&self, key: ShardedKey) -> Option<T> {
-        self.shards.get(key.shard)?.lock().unwrap_or_else(|error| error.into_inner()).remove(key.key)
+        self.shards.get(key.shard)?.0.lock().unwrap_or_else(|error| error.into_inner()).remove(key.key)
     }
 
     /// Accesses a current value while holding its shard lock.
     /// The callback must not reenter the same shard.
     pub fn with<R>(&self, key: ShardedKey, f: impl FnOnce(&T) -> R) -> Option<R> {
-        let pool = self.shards.get(key.shard)?.lock().unwrap_or_else(|error| error.into_inner());
+        let pool = self.shards.get(key.shard)?.0.lock().unwrap_or_else(|error| error.into_inner());
         pool.get(key.key).map(f)
     }
 }
