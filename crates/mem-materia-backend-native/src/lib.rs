@@ -175,7 +175,7 @@ impl<T> ShardedGenerationalPool<T> {
     /// Stable worker hints avoid contention on the shared round-robin cursor.
     pub fn try_insert_from(&self, hint: usize, mut value: T) -> Result<ShardedKey, T> {
         let count = self.shards.len();
-        let start = if hint < count { hint } else { hint % count };
+        let start = if hint < count { hint } else if count.is_power_of_two() { hint & (count - 1) } else { hint % count };
         for shard in (start..count).chain(0..start) {
             let mut pool = match self.shards[shard].0.try_lock() {
                 Ok(pool) => pool,
