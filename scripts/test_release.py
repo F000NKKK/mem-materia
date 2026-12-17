@@ -43,6 +43,33 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(release.release_notes(closed, old), "- Pending item.")
         self.assertIsNone(release.close_prepared(closed, old))
 
+    def test_prepared_release_replaces_moving_link_and_restores_unreleased(self):
+        version = "9.0.0"
+        pending = ("# Changelog\n\n"
+                   f"## [{version}] - Unreleased\n\n- Pending item.\n\n"
+                   f"[{version}]: {release.REMOTE}/compare/v.8.0.0...HEAD\n")
+        closed = release.close_prepared(pending, version)
+        self.assertEqual(closed.count("## [Unreleased]"), 1)
+        self.assertEqual(release.release_notes(closed, version), "- Pending item.")
+        self.assertIn(f"[{version}]: {release.REMOTE}/releases/tag/v.{version}", closed)
+        self.assertNotIn("...HEAD", closed)
+        already_open = "## [Unreleased]\n\n" + pending
+        self.assertEqual(release.close_prepared(already_open, version).count("## [Unreleased]"), 1)
+        with self.assertRaisesRegex(ValueError, "Multiple CHANGELOG links"):
+            release.close_prepared(pending + f"[{version}]: duplicate\n", version)
+
+    def test_publish_dry_run_rejects_missing_release_notes(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "CHANGELOG.md").write_text("# Changelog\n", encoding="utf-8")
+            with patch.object(release, "ROOT", root):
+                with patch.object(release, "workspace", return_value="9.0.0"):
+                    with patch("sys.argv", ["release.py", "--publish", "--dry-run"]):
+                        with patch.object(release, "run") as run:
+                            with self.assertRaisesRegex(ValueError, "dated CHANGELOG"):
+                                release.main()
+                            run.assert_not_called()
+
     def test_partial_publish_checks_all_existing_archives_before_upload(self):
         names = release.CRATES
         calls = []

@@ -109,9 +109,23 @@ def close_prepared(text, version):
     if not count:
         return None
     release_notes(result, version)
+    # A hand-prepared version may link to compare/...HEAD. Freeze that
+    # reference to its immutable release tag, and restore the next cycle's
+    # Unreleased section without duplicating an existing one.
     link = f"[{version}]:"
-    if not any(line.startswith(link) for line in result.splitlines()):
-        result = result.rstrip() + f"\n{link} {REMOTE}/releases/tag/v.{version}\n"
+    canonical = f"{link} {REMOTE}/releases/tag/v.{version}"
+    result, links = re.subn(r"^" + re.escape(link) + r"[^\n]*$", canonical, result,
+                            flags=re.MULTILINE)
+    if links > 1:
+        raise ValueError(f"Multiple CHANGELOG links for {version}")
+    if not links:
+        result = result.rstrip() + f"\n{canonical}\n"
+    unreleased = list(UNRELEASED.finditer(result))
+    if len(unreleased) > 1:
+        raise ValueError("Multiple Unreleased sections")
+    if not unreleased:
+        start = result.index(f"## [{version}]")
+        result = result[:start] + "## [Unreleased]\n\n" + result[start:]
     return result
 
 
@@ -203,6 +217,7 @@ def clean_main():
 def preflight():
     run("cargo", "generate-lockfile")
     run("python3", "scripts/check_architecture.py", "--self-test")
+    run("python3", "-B", "scripts/test_release.py")
     run("python3", "scripts/check_architecture.py")
     run("cargo", "fmt", "--all", "--check")
     run("cargo", "test", "--locked", "--workspace", "--all-features")
@@ -272,6 +287,10 @@ def main():
             raise ValueError(f"No prepared, undated CHANGELOG entry for {version}")
     print(f"Version: {old} -> {version}; publication order: {', '.join(crates)}")
     if args.dry_run:
+        if args.publish:
+            changelog = ROOT / "CHANGELOG.md"
+            planned = changes.get(changelog, changelog.read_text(encoding="utf-8"))
+            release_notes(planned, version)
         for path in changes:
             print(f"Would update {path.relative_to(ROOT)}")
         if args.publish:
