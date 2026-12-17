@@ -10,6 +10,7 @@ license = "MPL-2.0"
 repository = "https://github.com/F000NKKK/mem-materia"
 
 [workspace.dependencies]
+cap-potentia = { version = "0.1.0", default-features = false }
 mem-materia-core = { path = "crates/mem-materia-core", version = "0.3.0" }
 mem-materia-platform = { path = "crates/mem-materia-platform", version = "0.3.0" }
 mem-materia-backend-native = { path = "crates/mem-materia-backend-native", version = "0.3.0" }

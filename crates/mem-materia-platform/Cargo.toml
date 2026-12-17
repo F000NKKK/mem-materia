@@ -7,3 +7,6 @@ license.workspace = true
 repository.workspace = true
 description = "Portable contracts and hardware capabilities for initialized aligned storage."
 readme = "README.md"
+
+[dependencies]
+cap-potentia.workspace = true

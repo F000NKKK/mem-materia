@@ -4,65 +4,31 @@
 //! executable. Native providers must obtain trustworthy CPU/OS capabilities
 //! before invoking instruction-specific kernels.
 
-/// CPU instruction capabilities usable by a native provider.
-///
-/// This is Materia's domain-local capability type, not a cross-library ABI.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Capability(u32);
+pub use cap_potentia::CapabilityProvider;
 
-impl Capability {
-    /// No optional hardware capabilities.
-    pub const NONE: Self = Self(0);
-    /// x86 SSE2 (128-bit vectors).
-    pub const SSE2: Self = Self(1 << 0);
-    /// x86 AVX (OS-enabled YMM state).
-    pub const AVX: Self = Self(1 << 4);
-    /// x86 AVX2.
-    pub const AVX2: Self = Self(1 << 5);
-    /// x86 AVX-512 foundation (OS-enabled ZMM state).
-    pub const AVX512F: Self = Self(1 << 6);
-    /// x86 AVX-512 byte and word instructions.
-    pub const AVX512BW: Self = Self(1 << 7);
-    /// x86 AVX-512 vector-length extensions.
-    pub const AVX512VL: Self = Self(1 << 8);
-    /// x86 BMI1.
-    pub const BMI1: Self = Self(1 << 9);
-    /// x86 BMI2.
-    pub const BMI2: Self = Self(1 << 10);
-    /// x86 population count.
-    pub const POPCNT: Self = Self(1 << 11);
-    /// AArch64 Advanced SIMD.
-    pub const NEON: Self = Self(1 << 14);
-
-    /// Combines independent requirements.
-    pub const fn union(self, other: Self) -> Self {
-        Self(self.0 | other.0)
-    }
-
-    /// Retains only shared capabilities.
-    pub const fn intersection(self, other: Self) -> Self {
-        Self(self.0 & other.0)
-    }
-
-    /// Whether every required feature is present.
-    pub const fn contains(self, required: Self) -> bool {
-        self.0 & required.0 == required.0
-    }
-
-    /// Removes capabilities, for example to apply a conservative policy.
-    pub const fn without(self, disabled: Self) -> Self {
-        Self(self.0 & !disabled.0)
-    }
-}
-
-/// Reports the capabilities observed by this backend.
-pub trait CapabilityProvider {
-    /// Returns usable capabilities, without exposing a detector implementation.
-    fn capabilities(&self) -> Capability;
-
-    /// Whether every requested capability is available.
-    fn supports(&self, required: Capability) -> bool {
-        self.capabilities().contains(required)
+cap_potentia::capabilities! {
+    /// CPU instruction capabilities usable by a native provider.
+    pub Capability: u32 {
+        /// x86 SSE2 (128-bit vectors).
+        SSE2 = 1 << 0,
+        /// x86 AVX (OS-enabled YMM state).
+        AVX = 1 << 4,
+        /// x86 AVX2.
+        AVX2 = 1 << 5,
+        /// x86 AVX-512 foundation (OS-enabled ZMM state).
+        AVX512F = 1 << 6,
+        /// x86 AVX-512 byte and word instructions.
+        AVX512BW = 1 << 7,
+        /// x86 AVX-512 vector-length extensions.
+        AVX512VL = 1 << 8,
+        /// x86 BMI1.
+        BMI1 = 1 << 9,
+        /// x86 BMI2.
+        BMI2 = 1 << 10,
+        /// x86 population count.
+        POPCNT = 1 << 11,
+        /// AArch64 Advanced SIMD.
+        NEON = 1 << 14,
     }
 }
 
@@ -118,7 +84,7 @@ mod tests {
                 .iter()
                 .enumerate()
                 .filter(|(index, _)| mask & (1 << *index) != 0)
-                .fold(Capability::NONE, |set, (_, feature)| set.union(*feature));
+                .fold(Capability::empty(), |set, (_, feature)| set.union(*feature));
             let candidates = [
                 Candidate::new(f[2].union(f[3]).union(f[4]), 3),
                 Candidate::new(f[0].union(f[1]), 2),
@@ -145,7 +111,7 @@ mod tests {
             assert_eq!(select(available, &candidates, 0), expected);
             for (index, flag) in f.iter().enumerate() {
                 assert_eq!(available.contains(*flag), mask & (1 << index) != 0);
-                assert!(!available.without(*flag).contains(*flag));
+                assert!(!available.difference(*flag).contains(*flag));
             }
         }
     }
@@ -159,11 +125,11 @@ mod tests {
         ];
         assert_eq!(select(available, &candidates, 0), 256);
         assert_eq!(
-            select(available.without(Capability::AVX2), &candidates, 0),
+            select(available.difference(Capability::AVX2), &candidates, 0),
             512
         );
         assert_eq!(available.intersection(Capability::AVX2), Capability::AVX2);
         assert_eq!(select(available, &[], 0), 0);
-        assert!(available.contains(Capability::NONE));
+        assert!(available.contains(Capability::empty()));
     }
 }

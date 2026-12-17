@@ -5,6 +5,8 @@ packages share a release version.
 
 ## [Unreleased]
 
+- Begin migration of hardware capability sets and providers to Cap Potentia 0.1.0; retain native CPU detection and ordered kernel selection.
+
 ## [0.3.0] - 2026-12-17
 
 ### Added

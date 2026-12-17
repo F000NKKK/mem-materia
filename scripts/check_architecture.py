@@ -16,7 +16,7 @@ FACADE = "mem-materia"
 # Only unconditional normal dependencies are permitted; native is optional.
 POLICY = {
     CORE: {},
-    PLATFORM: {},
+    PLATFORM: {"cap-potentia": False},
     NATIVE: {CORE: False, PLATFORM: False},
     FACADE: {CORE: False, PLATFORM: False, NATIVE: True},
 }
@@ -59,6 +59,10 @@ def violations(metadata):
             if other in seen:
                 errors.append(f"{name}: duplicate dependency {other}")
             seen.add(other)
+            if other == "cap-potentia":
+                if dep.get("path") is not None or dep.get("source") != "registry+https://github.com/rust-lang/crates.io-index" or dep["features"] or dep.get("uses_default_features"):
+                    errors.append(f"{name}: invalid Cap Potentia registry dependency")
+                continue
             if other not in by_name:
                 errors.append(f"{name}: missing workspace target {other}")
                 continue
@@ -85,7 +89,9 @@ def fixture():
             "manifest_path": str(ROOT / "crates" / name / "Cargo.toml"),
             "dependencies": [
                 {"name": dep, "kind": None, "optional": opt, "target": None,
-                 "features": [], "path": str(ROOT / "crates" / dep)}
+                 "features": [], "path": None if dep == "cap-potentia" else str(ROOT / "crates" / dep),
+                 "source": "registry+https://github.com/rust-lang/crates.io-index" if dep == "cap-potentia" else None,
+                 "uses_default_features": dep != "cap-potentia"}
                 for dep, opt in edges.items()
             ],
             "features": {key: sorted(value)

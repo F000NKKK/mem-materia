@@ -10,6 +10,8 @@ static FEATURES: OnceLock<Capability> = OnceLock::new();
 pub struct NativeCapabilities;
 
 impl CapabilityProvider for NativeCapabilities {
+    type Set = Capability;
+
     fn capabilities(&self) -> Capability {
         features()
     }
@@ -26,7 +28,7 @@ pub fn features() -> Capability {
 
 #[cfg(all(any(target_arch = "x86", target_arch = "x86_64"), not(miri)))]
 fn detect() -> Capability {
-    let mut features = Capability::NONE;
+    let mut features = Capability::empty();
     macro_rules! detect {
         ($name:tt, $feature:ident) => {
             if std::is_x86_feature_detected!($name) {
@@ -48,7 +50,7 @@ fn detect() -> Capability {
 
 #[cfg(all(target_arch = "aarch64", not(miri)))]
 fn detect() -> Capability {
-    let mut features = Capability::NONE;
+    let mut features = Capability::empty();
     if std::arch::is_aarch64_feature_detected!("neon") {
         features = features.union(Capability::NEON);
     }
@@ -60,7 +62,7 @@ fn detect() -> Capability {
     not(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64"))
 ))]
 fn detect() -> Capability {
-    Capability::NONE
+    Capability::empty()
 }
 
 #[cfg(test)]
@@ -70,7 +72,7 @@ mod tests {
     #[test]
     fn cached_features_agree_across_threads() {
         assert_eq!(NativeCapabilities.capabilities(), features());
-        assert!(NativeCapabilities.supports(Capability::NONE));
+        assert!(NativeCapabilities.supports(Capability::empty()));
         let expected = features();
         std::thread::scope(|scope| {
             for _ in 0..8 {
@@ -119,7 +121,7 @@ mod tests {
         let expected = if std::arch::is_aarch64_feature_detected!("neon") {
             Capability::NEON
         } else {
-            Capability::NONE
+            Capability::empty()
         };
         assert_eq!(features(), expected);
     }
@@ -130,6 +132,6 @@ mod tests {
     ))]
     #[test]
     fn unsupported_or_interpreted_targets_use_empty_snapshot() {
-        assert_eq!(features(), Capability::NONE);
+        assert_eq!(features(), Capability::empty());
     }
 }
