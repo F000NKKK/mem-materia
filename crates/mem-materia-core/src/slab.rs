@@ -66,6 +66,15 @@ impl<T> Slab<T> {
         index
     }
 
+    /// Removes all values while retaining allocated storage.
+    ///
+    /// If a value's destructor panics, the remaining entries stay valid.
+    pub fn clear(&mut self) {
+        for index in 0..self.slots.len() {
+            drop(self.remove(index));
+        }
+    }
+
     /// Iterates over occupied slots in index order.
     pub fn iter(&self) -> impl Iterator<Item = (usize, &T)> {
         self.slots.iter().enumerate().filter_map(|(index, slot)| match slot {
@@ -183,6 +192,11 @@ impl<T> GenerationalSlab<T> {
         Ok(GenerationKey { index, generation })
     }
 
+    /// Removes all values without resetting the generation counter.
+    pub fn clear(&mut self) {
+        self.slots.clear();
+    }
+
     /// Iterates over live keys and values in index order.
     pub fn iter(&self) -> impl Iterator<Item = (GenerationKey, &T)> {
         self.slots.iter().map(|(index, (generation, value))| {
@@ -250,6 +264,11 @@ impl<T> GenerationalPool<T> {
         self.slab.try_insert(value)
     }
 
+    /// Removes all values while retaining the pool's reserved capacity.
+    pub fn clear(&mut self) {
+        self.slab.clear();
+    }
+
     /// Iterates over live keys and values in index order.
     pub fn iter(&self) -> impl Iterator<Item = (GenerationKey, &T)> {
         self.slab.iter()
@@ -274,6 +293,23 @@ impl<T> GenerationalPool<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clear_preserves_capacity_and_invalidates_old_keys() {
+        let mut pool = GenerationalPool::try_new(2).unwrap();
+        let a = pool.try_insert(10).unwrap();
+        let b = pool.try_insert(20).unwrap();
+        pool.clear();
+        assert!(pool.is_empty());
+        assert_eq!(pool.capacity(), 2);
+        let c = pool.try_insert(30).unwrap();
+        let d = pool.try_insert(40).unwrap();
+        assert_eq!(pool.get(a), None);
+        assert_eq!(pool.get(b), None);
+        assert_eq!(pool.get(c), Some(&30));
+        assert_eq!(pool.get(d), Some(&40));
+        assert_eq!(pool.try_insert(50), Err(50));
+    }
 
     #[test]
     fn fallible_insert_reuses_reserved_storage() {
