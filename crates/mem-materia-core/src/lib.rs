@@ -11,7 +11,7 @@ mod slab;
 
 pub use buffer::{Buffer, RangeError, Segment, SharedBuffer};
 pub use chain::{BufferChain, ChainPushError, Cursor};
-pub use slab::Slab;
+pub use slab::{GenerationKey, GenerationalSlab, Slab};
 
 /// Failure to construct or acquire from a bounded pool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
