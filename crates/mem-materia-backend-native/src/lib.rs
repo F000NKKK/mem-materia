@@ -466,6 +466,31 @@ impl AtomicGenerationalPool {
         Ok(Self { slots })
     }
 
+    /// Returns the number of allocated slots, including retired slots.
+    pub fn capacity(&self) -> usize {
+        self.slots.len()
+    }
+
+    /// Searches once from a caller-selected index, without allocating or waiting.
+    /// Returns the payload on exhaustion or contention.
+    pub fn try_insert_from(
+        &self,
+        hint: usize,
+        value: core::num::NonZeroU32,
+    ) -> Result<AtomicSlotKey, core::num::NonZeroU32> {
+        let count = self.slots.len();
+        if count == 0 {
+            return Err(value);
+        }
+        let start = hint % count;
+        for index in (start..count).chain(0..start) {
+            if let Some(key) = self.try_claim(index, value) {
+                return Ok(key);
+            }
+        }
+        Err(value)
+    }
+
     /// Attempts to claim a specific slot without waiting.
     pub fn try_claim(&self, index: usize, value: core::num::NonZeroU32) -> Option<AtomicSlotKey> {
         use core::sync::atomic::Ordering;
@@ -507,6 +532,22 @@ impl AtomicGenerationalPool {
 mod atomic_slot_tests {
     use super::*;
     use core::num::NonZeroU32;
+
+    #[test]
+    fn insertion_wraps_and_skips_retired_slots() {
+        use core::sync::atomic::Ordering;
+        let pool = AtomicGenerationalPool::try_new(3).unwrap();
+        let value = NonZeroU32::new(7).unwrap();
+        pool.slots[2].store(u64::from(u32::MAX) << 32, Ordering::Relaxed);
+        let first = pool.try_insert_from(2, value).unwrap();
+        assert_eq!(first.index, 0);
+        let second = pool.try_insert_from(2, value).unwrap();
+        assert_eq!(second.index, 1);
+        assert_eq!(pool.try_insert_from(2, value), Err(value));
+        assert_eq!(pool.remove(first), Some(value));
+        assert_eq!(pool.try_insert_from(2, value).unwrap().index, 0);
+        assert_eq!(AtomicGenerationalPool::try_new(0).unwrap().try_insert_from(0, value), Err(value));
+    }
 
     #[test]
     fn repeated_payload_does_not_revive_stale_key() {
