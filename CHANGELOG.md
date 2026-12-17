@@ -3,7 +3,9 @@
 All notable changes to Mem Materia are documented here. All workspace
 packages share a release version.
 
-## [0.3.0] - Unreleased
+## [Unreleased]
+
+## [0.3.0] - 2026-12-17
 
 ### Added
 
@@ -82,7 +84,7 @@ No memory API or runtime implementation changes compared with 0.1.0.
   owned, batch and group reservations, and optional CPU dispatch.
 - Optional lazy aligned pool with explicit idle reclamation.
 
-[0.3.0]: https://github.com/F000NKKK/mem-materia/compare/v.0.2.0...HEAD
+[0.3.0]: https://github.com/F000NKKK/mem-materia/releases/tag/v.0.3.0
 [0.2.0]: https://github.com/F000NKKK/mem-materia/releases/tag/v.0.2.0
 [0.1.1]: https://github.com/F000NKKK/mem-materia/releases/tag/v.0.1.1
 [0.1.0]: https://crates.io/crates/mem-materia/0.1.0
