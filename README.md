@@ -68,8 +68,11 @@ Unlike `take_prefix`, it does not create a second owner for a partial segment.
 
 The unreleased `sharded-pool` feature selects `native::ShardedGenerationalPool<T>`
 for typed slots shared across threads. It uses `std` and is independent of
-`aligned-pool`. A single owner can use the portable `GenerationalSlab<T>`
-without any feature.
+`aligned-pool`. `with` and `with_mut` provide scoped shared/exclusive borrows;
+`try_with` and `try_with_mut` report shard contention without waiting. The
+callback borrow cannot escape the lock, and callbacks must not re-enter
+blocking pool operations. A single owner can use the portable
+`GenerationalSlab<T>` without any feature.
 
 ## Hardware capabilities
 
