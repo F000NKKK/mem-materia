@@ -28,9 +28,11 @@ Application-facing facade for Mem Materia. Reexports the portable core and platf
 - `runtime-dispatch`: optional native CPU capability selection; implies `native`.
 - `aligned-pool`: optional lazy aligned storage with idle reclamation; implies `native`.
 
-The unreleased `GenerationalSlab` provides reusable typed slots in the portable
-core. A stale key cannot address a new occupant of the same slab. This is
-separate from the native fixed-layout `SlabPool` for aligned byte storage.
+The next release adds portable typed storage: `Slab` for reusable indices,
+`GenerationalSlab` for checked `GenerationKey` values, and
+`GenerationalPool` for fixed-capacity admission. A removed key cannot
+access a later occupant of that slot. These are separate from the native
+`SlabPool` for aligned byte buffers.
 
 ## 📦 Installation
 

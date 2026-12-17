@@ -30,9 +30,11 @@ Dependency-free memory primitives for Rust using `no_std + alloc`. This crate is
 - `take_prefix` transfers complete segment owners and shares only the affected boundary segment; `discard_prefix` consumes bytes without creating a second owner.
 - Borrowed chunk traversal is exact-size and double-ended.
 
-The unreleased `GenerationalSlab` provides reusable typed slots in the portable
-core. A stale key cannot address a new occupant of the same slab. This is
-separate from the native fixed-layout `SlabPool` for aligned byte storage.
+The next release adds portable typed storage: `Slab` for reusable indices,
+`GenerationalSlab` for checked `GenerationKey` values, and
+`GenerationalPool` for fixed-capacity admission. A removed key cannot
+access a later occupant of that slot. These are separate from the native
+`SlabPool` for aligned byte buffers.
 
 ## 📦 Installation
 

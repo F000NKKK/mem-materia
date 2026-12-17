@@ -7,11 +7,11 @@ extern crate alloc;
 
 mod buffer;
 mod chain;
-mod generational_slab;
+mod slab;
 
 pub use buffer::{Buffer, RangeError, Segment, SharedBuffer};
 pub use chain::{BufferChain, ChainPushError, Cursor};
-pub use generational_slab::{GenerationalSlab, SlotKey};
+pub use slab::{GenerationKey, GenerationalPool, GenerationalSlab, Slab};
 
 /// Failure to construct or acquire from a bounded pool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

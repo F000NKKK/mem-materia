@@ -7,8 +7,9 @@ packages share a release version.
 
 ### Added
 
-- Add portable `GenerationalSlab` and compact `SlotKey` for reusable typed
-  slots. Stale keys cannot refer to a replacement value; generations never wrap.
+- Add portable `Slab`, `GenerationalSlab`, `GenerationKey`, and the
+  fixed-capacity `GenerationalPool`. Native storage also exposes sharded
+  typed and atomic nonzero-32-bit payload pools.
 
 ## [0.4.0] - 2026-12-17
 
