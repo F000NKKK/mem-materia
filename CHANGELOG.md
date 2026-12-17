@@ -12,6 +12,8 @@ packages share a release version.
   typed and atomic nonzero-32-bit payload pools.
 - Allow generational insertion to return the new slot directly, and consume
   a slab in index order without allocating or collecting its keys.
+- Always scan the atomic pool's occupancy bitmap on fallback, even if a
+  summary bit changed between the optimistic and fallback passes.
 
 ## [0.4.0] - 2026-12-17
 

@@ -560,62 +560,93 @@ impl AtomicGenerationalPool {
         if count == 0 {
             return Err(value);
         }
-        let start = hint % count;
+        let start = if hint < count { hint } else { hint % count };
+        // Summary bits are advisory. A bit can change between the two
+        // passes, so the fallback must not use a complement of a fresh
+        // summary read: that could exclude the same word from both passes.
+        self.scan_from::<true>(start, value)
+            .or_else(|| self.scan_from::<false>(start, value))
+            .ok_or(value)
+    }
+
+    #[inline]
+    fn scan_from<const USE_SUMMARY: bool>(
+        &self,
+        start: usize,
+        value: core::num::NonZeroU32,
+    ) -> Option<AtomicSlotKey> {
         use core::sync::atomic::Ordering;
-        // Summary bits are advisory: concurrent updates can leave stale hints.
-        // Fall back to the authoritative bitmap before reporting exhaustion.
-        for use_summary in [true, false] {
-            for (lo, hi) in [(start, count), (0, start)] {
-                if lo == hi {
-                    continue;
-                }
-                let first_word = lo / 64;
-                let last_word = (hi - 1) / 64;
-                for summary in first_word / 64..=last_word / 64 {
-                    let base_word = summary * 64;
-                    let lower_word = first_word.saturating_sub(base_word);
-                    let upper_word = (last_word - base_word).min(63);
-                    let full = self.full_words[summary].load(Ordering::Acquire);
-                    let mut words = (if use_summary { !full } else { full })
-                        & (u64::MAX << lower_word)
-                        & (u64::MAX >> (63 - upper_word));
-                    while words != 0 {
-                        let word = base_word + words.trailing_zeros() as usize;
-                        words &= words - 1;
-                        let base = word * 64;
-                        let lower = lo.saturating_sub(base);
-                        let upper = (hi - base).min(64);
-                        let mask = (u64::MAX << lower) & (u64::MAX >> (64 - upper));
-                        let mut candidates = !self.occupied[word].load(Ordering::Relaxed) & mask;
-                        while candidates != 0 {
-                            let bit = candidates.trailing_zeros() as usize;
-                            candidates &= candidates - 1;
-                            if let Some(key) = self.try_claim(base + bit, value) {
-                                return Ok(key);
-                            }
+        let count = self.slots.len();
+        for (lo, hi) in [(start, count), (0, start)] {
+            if lo == hi {
+                continue;
+            }
+            let first_word = lo / 64;
+            let last_word = (hi - 1) / 64;
+            for summary in first_word / 64..=last_word / 64 {
+                let base_word = summary * 64;
+                let lower_word = first_word.saturating_sub(base_word);
+                let upper_word = (last_word - base_word).min(63);
+                let word_hint = if USE_SUMMARY {
+                    !self.full_words[summary].load(Ordering::Acquire)
+                } else {
+                    u64::MAX
+                };
+                let mut words =
+                    word_hint & (u64::MAX << lower_word) & (u64::MAX >> (63 - upper_word));
+                while words != 0 {
+                    let word = base_word + words.trailing_zeros() as usize;
+                    words &= words - 1;
+                    let base = word * 64;
+                    let lower = lo.saturating_sub(base);
+                    let upper = (hi - base).min(64);
+                    let mask = (u64::MAX << lower) & (u64::MAX >> (64 - upper));
+                    let mut candidates = !self.occupied[word].load(Ordering::Relaxed) & mask;
+                    while candidates != 0 {
+                        let bit = candidates.trailing_zeros() as usize;
+                        candidates &= candidates - 1;
+                        if let Some(key) = self.claim_candidate(base + bit, word, 1 << bit, value) {
+                            return Some(key);
                         }
                     }
                 }
             }
         }
-        Err(value)
+        None
     }
 
     /// Attempts to claim a specific slot without waiting.
     pub fn try_claim(&self, index: usize, value: core::num::NonZeroU32) -> Option<AtomicSlotKey> {
         use core::sync::atomic::Ordering;
-        let slot = self.slots.get(index)?;
-        let mask = 1u64 << (index % 64);
-        let bitmap = &self.occupied[index / 64];
-        if bitmap.load(Ordering::Relaxed) & mask != 0 {
+        if index >= self.slots.len() {
             return None;
         }
+        let word = index / 64;
+        let mask = 1u64 << (index % 64);
+        if self.occupied[word].load(Ordering::Relaxed) & mask != 0 {
+            return None;
+        }
+        self.claim_candidate(index, word, mask, value)
+    }
+
+    #[inline]
+    fn claim_candidate(
+        &self,
+        index: usize,
+        word: usize,
+        mask: u64,
+        value: core::num::NonZeroU32,
+    ) -> Option<AtomicSlotKey> {
+        use core::sync::atomic::Ordering;
+        let bitmap = &self.occupied[word];
+        let slot = &self.slots[index];
+        // The atomic claim is still authoritative, even if a competing
+        // worker claimed the slot after the search read the bitmap.
         let previous = bitmap.fetch_or(mask, Ordering::AcqRel);
         if previous & mask != 0 {
             return None;
         }
         if previous | mask == u64::MAX {
-            let word = index / 64;
             let summary = &self.full_words[word / 64];
             let flag = 1u64 << (word % 64);
             summary.fetch_or(flag, Ordering::AcqRel);
@@ -751,6 +782,27 @@ mod atomic_slot_tests {
         let key = pool.try_insert_from(4096, value).unwrap();
         assert_eq!(key.index, 4096);
         assert_eq!(pool.remove(key), Some(value));
+    }
+
+    #[test]
+    fn fallback_finds_word_when_its_summary_bit_changes_between_passes() {
+        use core::sync::atomic::Ordering;
+        let pool = AtomicGenerationalPool::try_new(65).unwrap();
+        let value = NonZeroU32::MIN;
+        let live: alloc::vec::Vec<_> = (0..64)
+            .map(|index| pool.try_claim(index, value).unwrap())
+            .collect();
+
+        pool.full_words[0].store(3, Ordering::Relaxed);
+        assert!(pool.scan_from::<true>(64, value).is_none());
+        // Emulate a delayed update clearing the hint after the first pass.
+        pool.full_words[0].store(1, Ordering::Relaxed);
+        let key = pool.scan_from::<false>(64, value).unwrap();
+        assert_eq!(key.index, 64);
+        assert_eq!(pool.remove(key), Some(value));
+        for key in live {
+            assert_eq!(pool.remove(key), Some(value));
+        }
     }
 
     #[test]
