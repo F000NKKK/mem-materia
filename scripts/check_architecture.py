@@ -60,7 +60,11 @@ def violations(metadata):
                 errors.append(f"{name}: duplicate dependency {other}")
             seen.add(other)
             if other == "cap-potentia":
-                if dep.get("path") is not None or dep.get("source") != "registry+https://github.com/rust-lang/crates.io-index" or dep["features"] or dep.get("uses_default_features"):
+                if (dep.get("path") is not None
+                        or dep.get("source") != "registry+https://github.com/rust-lang/crates.io-index"
+                        or dep["features"] or dep.get("uses_default_features")
+                        or dep.get("rename") is not None
+                        or dep.get("req") != "^0.1.0"):
                     errors.append(f"{name}: invalid Cap Potentia registry dependency")
                 continue
             if other not in by_name:
@@ -91,7 +95,8 @@ def fixture():
                 {"name": dep, "kind": None, "optional": opt, "target": None,
                  "features": [], "path": None if dep == "cap-potentia" else str(ROOT / "crates" / dep),
                  "source": "registry+https://github.com/rust-lang/crates.io-index" if dep == "cap-potentia" else None,
-                 "uses_default_features": dep != "cap-potentia"}
+                 "uses_default_features": dep != "cap-potentia",
+                 "req": "^0.1.0" if dep == "cap-potentia" else "*"}
                 for dep, opt in edges.items()
             ],
             "features": {key: sorted(value)
@@ -115,6 +120,26 @@ class BoundaryTests(unittest.TestCase):
     def test_allowed(self):
         self.package(FACADE)["features"]["default"] = []
         self.assertEqual(violations(self.data), [])
+
+    def test_capability_dependency_contract(self):
+        for key, value in (
+            ("path", "/tmp/shadow"),
+            ("source", "git+https://example.invalid/repo"),
+            ("features", ["extra"]),
+            ("uses_default_features", True),
+            ("rename", "hidden"),
+            ("req", "*"),
+        ):
+            with self.subTest(key=key):
+                self.data = fixture()
+                self.dependency(PLATFORM, "cap-potentia")[key] = value
+                self.assertTrue(any("invalid Cap Potentia" in e
+                                    for e in violations(self.data)))
+
+    def test_capability_dependency_only_in_platform(self):
+        self.package(CORE)["dependencies"].append(
+            self.dependency(PLATFORM, "cap-potentia").copy())
+        self.assertTrue(any("forbidden" in e for e in violations(self.data)))
 
     def test_network_dependency(self):
         self.package(CORE)["dependencies"].append({
