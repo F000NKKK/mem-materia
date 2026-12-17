@@ -456,6 +456,7 @@ pub struct AtomicGenerationalPool {
     slots: alloc::vec::Vec<core::sync::atomic::AtomicU64>,
     occupied: alloc::vec::Vec<core::sync::atomic::AtomicU64>,
     full_words: alloc::vec::Vec<core::sync::atomic::AtomicU64>,
+    full_words: alloc::vec::Vec<core::sync::atomic::AtomicU64>,
 }
 
 #[cfg(target_has_atomic = "64")]
@@ -497,6 +498,7 @@ impl AtomicGenerationalPool {
         }
         let start = hint % count;
         use core::sync::atomic::Ordering;
+        for use_summary in [true, false] {
         for (lo, hi) in [(start, count), (0, start)] {
             if lo == hi {
                 continue;
@@ -528,6 +530,7 @@ impl AtomicGenerationalPool {
             }
         }
         }
+        }
         Err(value)
     }
 
@@ -553,6 +556,9 @@ impl AtomicGenerationalPool {
             if bitmap.load(Ordering::Acquire) != u64::MAX {
                 summary.fetch_and(!flag, Ordering::Release);
             }
+        }
+        if bitmap.load(Ordering::Relaxed) == u64::MAX {
+            self.full_words[index / 4096].fetch_or(1u64 << ((index / 64) % 64), Ordering::Relaxed);
         }
         let old = slot.load(Ordering::Relaxed);
         let Some(generation) = ((old >> 32) as u32).checked_add(1) else {
