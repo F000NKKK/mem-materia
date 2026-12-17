@@ -88,3 +88,85 @@ impl<T> Slab<T> {
         Some(value)
     }
 }
+
+/// A key valid only for the lifetime of a particular insertion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct GenerationKey {
+    index: usize,
+    generation: u64,
+}
+
+impl GenerationKey {
+    /// Returns the slot index.
+    pub const fn index(self) -> usize {
+        self.index
+    }
+
+    /// Returns the insertion generation.
+    pub const fn generation(self) -> u64 {
+        self.generation
+    }
+}
+
+/// Indexed storage that rejects stale keys from the same slab.
+///
+/// Generations never wrap. Keys are not interchangeable between slabs.
+pub struct GenerationalSlab<T> {
+    slots: Slab<(u64, T)>,
+    next_generation: u64,
+}
+
+impl<T> Default for GenerationalSlab<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T> GenerationalSlab<T> {
+    /// Creates empty storage without allocating.
+    pub const fn new() -> Self {
+        Self {
+            slots: Slab::new(),
+            next_generation: 0,
+        }
+    }
+
+    /// Returns the number of occupied slots.
+    pub fn len(&self) -> usize {
+        self.slots.len()
+    }
+
+    /// Returns whether no slots are occupied.
+    pub fn is_empty(&self) -> bool {
+        self.slots.is_empty()
+    }
+
+    /// Inserts a value, returning it unchanged if generations are exhausted.
+    pub fn try_insert(&mut self, value: T) -> Result<GenerationKey, T> {
+        let generation = self.next_generation;
+        let Some(next) = generation.checked_add(1) else {
+            return Err(value);
+        };
+        let index = self.slots.insert((generation, value));
+        self.next_generation = next;
+        Ok(GenerationKey { index, generation })
+    }
+
+    /// Borrows a value if the key still identifies its insertion.
+    pub fn get(&self, key: GenerationKey) -> Option<&T> {
+        let (generation, value) = self.slots.get(key.index)?;
+        (*generation == key.generation).then_some(value)
+    }
+
+    /// Mutably borrows a value if its key is current.
+    pub fn get_mut(&mut self, key: GenerationKey) -> Option<&mut T> {
+        let (generation, value) = self.slots.get_mut(key.index)?;
+        (*generation == key.generation).then_some(value)
+    }
+
+    /// Removes a value if its key is current.
+    pub fn remove(&mut self, key: GenerationKey) -> Option<T> {
+        self.get(key)?;
+        self.slots.remove(key.index).map(|(_, value)| value)
+    }
+}
