@@ -517,7 +517,9 @@ impl AtomicGenerationalPool {
         let slot = self.slots.get(index)?;
         let mask = 1u64 << (index % 64);
         let bitmap = &self.occupied[index / 64];
-        if bitmap.fetch_or(mask, Ordering::Acquire) & mask != 0 {
+        if bitmap.load(Ordering::Relaxed) & mask != 0
+            || bitmap.fetch_or(mask, Ordering::Acquire) & mask != 0
+        {
             return None;
         }
         let old = slot.load(Ordering::Relaxed);
@@ -588,6 +590,26 @@ mod atomic_slot_tests {
         let word = pool.slots[0].load(core::sync::atomic::Ordering::Relaxed);
         assert_eq!(word >> 32, 80_000);
         assert_eq!(word as u32, 0);
+    }
+
+    #[test]
+    fn bitmap_search_crosses_word_boundaries() {
+        let pool = AtomicGenerationalPool::try_new(130).unwrap();
+        let value = NonZeroU32::new(1).unwrap();
+        let mut keys = alloc::vec::Vec::new();
+        for index in 0..130 {
+            let key = pool.try_insert_from(0, value).unwrap();
+            assert_eq!(key.index, index);
+            keys.push(key);
+        }
+        assert_eq!(pool.try_insert_from(129, value), Err(value));
+        for index in [0, 63, 64, 127, 128, 129] {
+            assert_eq!(pool.remove(keys[index]), Some(value));
+        }
+        for index in [128, 129, 0, 63, 64, 127] {
+            assert_eq!(pool.try_insert_from(128, value).unwrap().index, index);
+        }
+        assert_eq!(pool.try_insert_from(0, value), Err(value));
     }
 
     #[test]
