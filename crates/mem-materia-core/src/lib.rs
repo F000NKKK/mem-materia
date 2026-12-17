@@ -1,4 +1,4 @@
-//! Portable byte ownership and range operations.
+//! Portable memory ownership, byte ranges and reusable typed storage.
 #![no_std]
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -7,9 +7,11 @@ extern crate alloc;
 
 mod buffer;
 mod chain;
+mod generational_slab;
 
 pub use buffer::{Buffer, RangeError, Segment, SharedBuffer};
 pub use chain::{BufferChain, ChainPushError, Cursor};
+pub use generational_slab::{GenerationalSlab, SlotKey};
 
 /// Failure to construct or acquire from a bounded pool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,7 +20,7 @@ pub enum PoolError {
     InvalidLayout,
     /// The underlying allocator could not allocate pool storage or metadata.
     Allocation,
-    /// No slot was claimed during the nonblocking scan.
+    /// No slot was available within the pool or index limit.
     Exhausted,
     /// The requested layout differs from the fixed pool layout.
     LayoutMismatch,

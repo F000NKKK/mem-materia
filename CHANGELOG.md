@@ -5,6 +5,11 @@ packages share a release version.
 
 ## [Unreleased]
 
+### Added
+
+- Add portable `GenerationalSlab` and compact `SlotKey` for reusable typed
+  slots. Stale keys cannot refer to a replacement value; generations never wrap.
+
 ## [0.4.0] - 2026-12-17
 
 ### Changed

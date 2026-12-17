@@ -28,6 +28,10 @@ Application-facing facade for Mem Materia. Reexports the portable core and platf
 - `runtime-dispatch`: optional native CPU capability selection; implies `native`.
 - `aligned-pool`: optional lazy aligned storage with idle reclamation; implies `native`.
 
+The unreleased `GenerationalSlab` provides reusable typed slots in the portable
+core. A stale key cannot address a new occupant of the same slab. This is
+separate from the native fixed-layout `SlabPool` for aligned byte storage.
+
 ## 📦 Installation
 
 Version 0.4.0 requires Rust 1.100.0 or newer (edition 2024).
