@@ -30,6 +30,14 @@ impl<T> Slab<T> {
         }
     }
 
+    /// Reserves space for at least `additional` more simultaneous values.
+    pub fn try_reserve(&mut self, additional: usize) -> Result<(), crate::PoolError> {
+        let vacant = self.slots.len() - self.len;
+        self.slots
+            .try_reserve(additional.saturating_sub(vacant))
+            .map_err(|_| crate::PoolError::Allocation)
+    }
+
     /// Returns the number of occupied slots.
     pub fn len(&self) -> usize {
         self.len
@@ -129,6 +137,11 @@ impl<T> GenerationalSlab<T> {
             slots: Slab::new(),
             next_generation: 0,
         }
+    }
+
+    /// Reserves space for at least `additional` more simultaneous values.
+    pub fn try_reserve(&mut self, additional: usize) -> Result<(), crate::PoolError> {
+        self.slots.try_reserve(additional)
     }
 
     /// Returns the number of occupied slots.
@@ -231,6 +244,24 @@ impl<T> GenerationalPool<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reserve_accounts_for_existing_vacancies() {
+        let mut slab = Slab::new();
+        for value in 0..8 {
+            slab.insert(value);
+        }
+        for index in 0..4 {
+            slab.remove(index);
+        }
+        slab.try_reserve(12).unwrap();
+        let capacity = slab.slots.capacity();
+        for value in 0..12 {
+            slab.insert(value);
+        }
+        assert_eq!(slab.len(), 16);
+        assert_eq!(slab.slots.capacity(), capacity);
+    }
 
     #[test]
     fn bounded_pool_reuses_slots_without_growing() {
