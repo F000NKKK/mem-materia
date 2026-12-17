@@ -362,6 +362,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bounded_pool_churn_preserves_capacity_and_rejects_stale_keys() {
+        let mut pool = GenerationalPool::try_new(257).unwrap();
+        let mut keys = Vec::new();
+        for index in 0..257 {
+            keys.push(pool.try_insert(index).unwrap());
+        }
+        for step in 0..100_000 {
+            let index = (step * 73) % keys.len();
+            let stale = keys[index];
+            assert!(pool.remove(stale).is_some());
+            let fresh = pool.try_insert(step).unwrap();
+            assert_eq!(fresh.index(), stale.index());
+            assert_ne!(fresh, stale);
+            assert!(pool.get(stale).is_none());
+            assert!(pool.remove(stale).is_none());
+            assert_eq!(pool.get(fresh), Some(&step));
+            keys[index] = fresh;
+        }
+        assert_eq!(pool.len(), 257);
+        assert_eq!(pool.capacity(), 257);
+        assert_eq!(pool.iter().count(), 257);
+    }
+
+
+    #[test]
     fn reserved_insert_never_grows_or_consumes_generation_on_failure() {
         let mut slab = GenerationalSlab::new();
         assert_eq!(slab.try_insert_reserved(10), Err(10));
