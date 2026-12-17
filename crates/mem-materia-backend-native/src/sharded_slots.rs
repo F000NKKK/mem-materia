@@ -346,4 +346,22 @@ mod sharded_tests {
             }
         });
     }
+
+    #[test]
+    fn blocking_mutable_borrow_is_scoped_to_the_shard_callback() {
+        use core::cell::Cell;
+
+        let pool = ShardedGenerationalPool::try_new(2, 2).unwrap();
+        let key = pool.try_insert(Cell::new(4)).unwrap();
+        assert_eq!(
+            pool.with_mut(key, |value| {
+                value.set(value.get() + 3);
+                value.get()
+            }),
+            Some(7)
+        );
+        assert_eq!(pool.with(key, Cell::get), Some(7));
+        assert_eq!(pool.remove(key).map(|value| value.get()), Some(7));
+        assert_eq!(pool.with_mut(key, |_| panic!("stale value callback")), None);
+    }
 }
