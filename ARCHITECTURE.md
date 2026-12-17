@@ -4,7 +4,7 @@
 
 ## Dependency direction
 
-The 0.2 workspace targets Rust 1.100.0 (MSRV), edition 2024 and Cargo resolver 3.
+The workspace targets Rust 1.100.0 (MSRV), edition 2024 and Cargo resolver 3.
 
 - Core: no_std + alloc, safe Rust, no runtime or platform dependency.
 - Platform: no_std contracts for initialized byte storage with explicit layout.
@@ -58,11 +58,9 @@ without measurements and provider guarantees.
 ## Executable dependency boundaries
 
 The four-crate graph is checked by [scripts/check_architecture.py](scripts/check_architecture.py)
-using Cargo metadata without resolving external dependencies. Core and Platform
-have no dependencies. The native backend depends on Platform and Core (which owns `PoolError`); the facade
+using Cargo metadata without resolving external dependencies. Core has no dependencies. Platform depends only on Cap Potentia. The native backend depends on Platform and Core (which owns `PoolError`); the facade
 uses Core and Platform and activates the native backend through the explicit
-`native` feature (also selected by `runtime-dispatch` and `aligned-pool`). Default features are empty. All declared edges must refer to
-the correct workspace packages; new crates, external dependencies (including
+`native` feature (also selected by `runtime-dispatch` and `aligned-pool`). Default features are empty. Internal edges must refer to the correct workspace packages; Cap Potentia is the sole reviewed external dependency. new crates, external dependencies (including
 test/build dependencies), target-specific edges and changed feature contracts
 require explicit review. This is a declaration check, not an unsafe-code audit
 or a proof of runtime memory behavior.
@@ -197,8 +195,7 @@ and synthetic feature sets are not proof that unsafe instructions can run.
 The native backend uses Rust's standard CPU/OS detection and caches the
 snapshot in OnceLock. Miri uses the empty snapshot. The opt-in
 runtime-dispatch feature keeps the default no_std contract and the Rust 1.100.0
-MSRV; enabling it explicitly links std. No dependencies or crate members
-are added. Native kernels keep their own target_feature annotations and
+MSRV; enabling it explicitly links std. Cap Potentia supplies the portable capability engine; no new workspace members are added. Native kernels keep their own target_feature annotations and
 unsafe boundaries; the platform never calls an unsafe kernel. Pool creation
 selects a function pointer once; acquisition does not probe CPUID. The
 first integrated candidate is BMI2 PDEP. SIMD zeroing remains portable.
@@ -208,11 +205,11 @@ CPU detection follows the standard library's process-level CPU feature
 contract, not per-core migration tracking. Explicit target-feature builds
 still require the features they were compiled for.
 
-Each domain owns a Capability and CapabilityProvider in its platform crate.
+Each domain owns its capability flags; the provider trait and set operations come from Cap Potentia.
 Materia publishes native::hardware::NativeCapabilities and its cached
 snapshot. Async's native backend maps the reported CPU capabilities to
 its local flags and probes only additional runtime-specific capabilities.
-No new shared library or reverse dependency. This follows the Net Lattice
+No reverse dependency. This follows the Net Lattice
 capability pattern; shared architecture does not imply shared type identity.
 
 Only memory and bitmap-kernel capabilities are modeled here. AES, CRC and

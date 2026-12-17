@@ -19,7 +19,7 @@ impl Selector {
             } else {
                 bits::select
             },
-            required: Capability::NONE,
+            required: Capability::empty(),
         };
         #[cfg(all(target_arch = "x86_64", not(miri)))]
         {
@@ -33,7 +33,7 @@ impl Selector {
                 },
             )];
             select(
-                crate::hardware::features().without(disabled),
+                crate::hardware::features().difference(disabled),
                 &candidates,
                 fallback,
             )
@@ -69,9 +69,9 @@ mod tests {
 
     #[test]
     fn detected_kernel_matches_reference_for_machine_word_masks() {
-        let selected = Selector::detect(Capability::NONE);
+        let selected = Selector::detect(Capability::empty());
         let portable = Selector::detect(Capability::BMI2);
-        assert_eq!(portable.required(), Capability::NONE);
+        assert_eq!(portable.required(), Capability::empty());
         assert!(crate::hardware::features().contains(selected.required()));
         let mut state = 0x9e37_79b9_usize;
         for _ in 0..4096 {

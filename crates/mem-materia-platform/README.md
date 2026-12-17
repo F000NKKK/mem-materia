@@ -18,7 +18,7 @@
 
 ## 📖 Overview
 
-Portable, dependency-free `no_std` contracts for initialized aligned storage and memory-relevant hardware capabilities. Backends implement the contracts; this crate does not detect hardware or allocate storage itself.
+Portable `no_std` contracts for initialized aligned storage and memory-relevant hardware capabilities. Capability sets and provider contracts use Cap Potentia 0.1.0. Backends implement the contracts; this crate does not detect hardware or allocate storage itself.
 
 ## 🌟 Key Features
 
@@ -40,7 +40,7 @@ mem-materia-platform = "0.3.0"
 ```rust
 use mem_materia_platform::{Capability, CapabilityProvider};
 
-fn supports_bmi2(provider: &impl CapabilityProvider) -> bool {
+fn supports_bmi2(provider: &impl CapabilityProvider<Set = Capability>) -> bool {
     provider.capabilities().contains(Capability::BMI2)
 }
 ```

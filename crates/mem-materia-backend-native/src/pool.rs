@@ -156,7 +156,7 @@ impl SlabPool {
     pub fn new(layout: Layout, capacity: usize) -> Result<Self, PoolError> {
         #[cfg(feature = "runtime-dispatch")]
         {
-            Self::new_with_disabled(layout, capacity, crate::hardware::Capability::NONE)
+            Self::new_with_disabled(layout, capacity, crate::hardware::Capability::empty())
         }
         #[cfg(not(feature = "runtime-dispatch"))]
         {
@@ -180,7 +180,7 @@ impl SlabPool {
 
     /// Reports the optional capability selected for batch reservation.
     ///
-    /// NONE means no separately dispatched hardware kernel. It does not
+    /// An empty set means no separately dispatched hardware kernel. It does not
     /// describe every instruction the compiler may emit for this target.
     #[cfg(feature = "runtime-dispatch")]
     pub fn batch_capability(&self) -> crate::hardware::Capability {
