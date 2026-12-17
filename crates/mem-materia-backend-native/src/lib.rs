@@ -530,8 +530,36 @@ impl AtomicGenerationalPool {
 
 #[cfg(all(test, target_has_atomic = "64"))]
 mod atomic_slot_tests {
+    extern crate std;
     use super::*;
     use core::num::NonZeroU32;
+
+    #[test]
+    fn concurrent_claim_and_remove_preserve_exclusivity() {
+        let pool = AtomicGenerationalPool::try_new(1).unwrap();
+        let value = NonZeroU32::new(7).unwrap();
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                let pool = &pool;
+                scope.spawn(move || {
+                    for _ in 0..10_000 {
+                        let key = loop {
+                            if let Some(key) = pool.try_claim(0, value) {
+                                break key;
+                            }
+                            std::thread::yield_now();
+                        };
+                        assert_eq!(pool.get(key), Some(value));
+                        assert_eq!(pool.remove(key), Some(value));
+                        assert_eq!(pool.remove(key), None);
+                    }
+                });
+            }
+        });
+        let word = pool.slots[0].load(core::sync::atomic::Ordering::Relaxed);
+        assert_eq!(word >> 32, 80_000);
+        assert_eq!(word as u32, 0);
+    }
 
     #[test]
     fn insertion_wraps_and_skips_retired_slots() {
