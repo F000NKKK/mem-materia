@@ -154,6 +154,11 @@ impl<T> ShardedGenerationalPool<T> {
         Ok(Self { shards: storage, cursor: core::sync::atomic::AtomicUsize::new(0) })
     }
 
+    /// Returns the number of independently synchronized shards.
+    pub fn shard_count(&self) -> usize {
+        self.shards.len()
+    }
+
     /// Attempts insertion without allocating or waiting for busy shards.
     /// Returns the input if all shards are full or contended.
     pub fn try_insert(&self, value: T) -> Result<ShardedKey, T> {
@@ -245,6 +250,23 @@ impl<T> ShardedGenerationalPool<T> {
 #[cfg(all(test, feature = "aligned-pool"))]
 mod sharded_tests {
     use super::*;
+
+    #[test]
+    fn insertion_falls_back_to_other_shards() {
+        let pool = ShardedGenerationalPool::try_new(3, 2).unwrap();
+        assert_eq!(pool.shard_count(), 2);
+        let guard = pool.shards[0].0.lock().unwrap();
+        let key = pool.try_insert_from(0, 7).unwrap();
+        assert_eq!(key.shard, 1);
+        assert_eq!(pool.try_insert_from(0, 8), Err(8));
+        drop(guard);
+        let first = pool.try_insert_from(0, 8).unwrap();
+        let second = pool.try_insert_from(0, 9).unwrap();
+        assert_eq!(pool.try_insert_from(0, 10), Err(10));
+        assert_eq!(pool.remove(first), Some(8));
+        assert_eq!(pool.remove(second), Some(9));
+        assert_eq!(pool.remove(key), Some(7));
+    }
 
     #[test]
     fn nonblocking_access_checks_generation_and_contention() {
