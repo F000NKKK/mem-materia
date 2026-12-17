@@ -221,9 +221,11 @@ def preflight():
     run("python3", "scripts/check_architecture.py")
     run("cargo", "fmt", "--all", "--check")
     run("cargo", "test", "--locked", "--workspace", "--all-features")
+    run("cargo", "test", "--locked", "--workspace", "--no-default-features")
+    run("cargo", "doc", "--locked", "--workspace", "--all-features", "--no-deps")
     run("cargo", "clippy", "--locked", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings")
     run("cargo", "package", "--locked", "--allow-dirty", "--workspace", "--list")
-    run("cargo", "package", "--locked", "--allow-dirty", "-p", "mem-materia-core")
+    run("cargo", "package", "--locked", "--allow-dirty", "--workspace")
 
 
 def remote_ref(ref):
