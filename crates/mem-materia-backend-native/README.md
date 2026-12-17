@@ -26,7 +26,7 @@ Native storage implementation backed by Rust's global allocator. Provides explic
 - `SlabPool`: fixed-layout bounded slab with exclusive owned or borrowed leases, locality-aware acquisition, and batch/group reservations.
 - `runtime-dispatch`: optional hardware capability detection and batch bitmap kernel selection.
 - `aligned-pool`: optional lazy `AlignedPool` with a slot limit and explicit idle reclamation; `try_new` distinguishes invalid layouts from allocation failure.
-- `sharded-pool` (unreleased): preallocated typed slots with one mutex per shard. Requires `std`, not `aligned-pool`.
+- `sharded-pool` (unreleased): preallocated typed slots with one mutex per shard, scoped shared/exclusive callback borrows (`with` / `with_mut`), and nonblocking access variants. Requires `std`, not `aligned-pool`.
 
 ## 📦 Installation
 
