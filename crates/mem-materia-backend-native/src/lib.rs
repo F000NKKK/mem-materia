@@ -152,11 +152,18 @@ impl<T> ShardedGenerationalPool<T> {
 
     /// Attempts insertion without allocating or waiting for busy shards.
     /// Returns the input if all shards are full or contended.
-    pub fn try_insert(&self, mut value: T) -> Result<ShardedKey, T> {
+    pub fn try_insert(&self, value: T) -> Result<ShardedKey, T> {
         let count = self.shards.len();
         let start = self.cursor.fetch_add(1, core::sync::atomic::Ordering::Relaxed) % count;
-        for offset in 0..count {
-            let shard = start.wrapping_add(offset) % count;
+        self.try_insert_from(start, value)
+    }
+
+    /// Attempts insertion starting at a caller-selected shard.
+    /// Stable worker hints avoid contention on the shared round-robin cursor.
+    pub fn try_insert_from(&self, hint: usize, mut value: T) -> Result<ShardedKey, T> {
+        let count = self.shards.len();
+        let start = hint % count;
+        for shard in (start..count).chain(0..start) {
             let mut pool = match self.shards[shard].try_lock() {
                 Ok(pool) => pool,
                 Err(std::sync::TryLockError::Poisoned(error)) => error.into_inner(),
@@ -180,5 +187,38 @@ impl<T> ShardedGenerationalPool<T> {
     pub fn with<R>(&self, key: ShardedKey, f: impl FnOnce(&T) -> R) -> Option<R> {
         let pool = self.shards.get(key.shard)?.lock().unwrap_or_else(|error| error.into_inner());
         pool.get(key.key).map(f)
+    }
+}
+
+
+#[cfg(all(test, feature = "aligned-pool"))]
+mod sharded_tests {
+    use super::*;
+
+    #[test]
+    fn concurrent_churn_with_worker_hints() {
+        let pool = ShardedGenerationalPool::try_new(64, 8).unwrap();
+        std::thread::scope(|scope| {
+            for worker in 0..8 {
+                let pool = &pool;
+                scope.spawn(move || {
+                    for step in 0..10_000 {
+                        let mut value = (worker, step);
+                        let key = loop {
+                            match pool.try_insert_from(worker, value) {
+                                Ok(key) => break key,
+                                Err(returned) => {
+                                    value = returned;
+                                    std::thread::yield_now();
+                                }
+                            }
+                        };
+                        assert_eq!(pool.with(key, |value| *value), Some(value));
+                        assert_eq!(pool.remove(key), Some(value));
+                        assert_eq!(pool.remove(key), None);
+                    }
+                });
+            }
+        });
     }
 }
