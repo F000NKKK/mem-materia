@@ -70,6 +70,12 @@ Unlike `take_prefix`, it does not create a second owner for a partial segment.
 
 The platform crate uses [Cap Potentia 0.1.0](https://crates.io/crates/cap-potentia) for typed CPU capability sets and provider contracts. The core remains dependency-free. Native detection is cached; kernel selection occurs at pool construction, not on each checkout. Linux, Windows and macOS use the same portable contracts.
 
+The next release adds portable typed storage: `Slab` for reusable indices,
+`GenerationalSlab` for checked `GenerationKey` values, and
+`GenerationalPool` for fixed-capacity admission. A removed key cannot
+access a later occupant of that slot. These are separate from the native
+`SlabPool` for aligned byte buffers.
+
 ## 📦 Installation
 
 The `0.4.0` release line requires Rust **1.100.0** or newer and uses the

@@ -228,7 +228,8 @@ impl<T> GenerationalSlab<T> {
         let Some(next) = generation.checked_add(1) else {
             return Err(value);
         };
-        let index = self.slots
+        let index = self
+            .slots
             .try_insert((generation, value))
             .map_err(|(_, value)| value)?;
         self.next_generation = next;
@@ -241,7 +242,8 @@ impl<T> GenerationalSlab<T> {
         let Some(next) = generation.checked_add(1) else {
             return Err(value);
         };
-        let index = self.slots
+        let index = self
+            .slots
             .try_insert_reserved((generation, value))
             .map_err(|(_, value)| value)?;
         self.next_generation = next;
@@ -256,7 +258,13 @@ impl<T> GenerationalSlab<T> {
     /// Iterates over live keys and values in index order.
     pub fn iter(&self) -> impl Iterator<Item = (GenerationKey, &T)> {
         self.slots.iter().map(|(index, (generation, value))| {
-            (GenerationKey { index, generation: *generation }, value)
+            (
+                GenerationKey {
+                    index,
+                    generation: *generation,
+                },
+                value,
+            )
         })
     }
 
@@ -284,7 +292,6 @@ impl<T> GenerationalSlab<T> {
             .map(|(_, value)| value)
     }
 }
-
 
 /// Bounded generational storage with preallocated slot capacity.
 pub struct GenerationalPool<T> {
@@ -384,7 +391,6 @@ mod tests {
         assert_eq!(pool.capacity(), 257);
         assert_eq!(pool.iter().count(), 257);
     }
-
 
     #[test]
     fn reserved_insert_never_grows_or_consumes_generation_on_failure() {

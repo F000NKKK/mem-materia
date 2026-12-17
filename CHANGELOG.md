@@ -5,6 +5,12 @@ packages share a release version.
 
 ## [Unreleased]
 
+### Added
+
+- Add portable `Slab`, `GenerationalSlab`, `GenerationKey`, and the
+  fixed-capacity `GenerationalPool`. Native storage also exposes sharded
+  typed and atomic nonzero-32-bit payload pools.
+
 ## [0.4.0] - 2026-12-17
 
 ### Changed

@@ -120,7 +120,6 @@ mod tests {
     }
 }
 
-
 /// A key scoped to one sharded pool.
 #[cfg(feature = "aligned-pool")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -147,12 +146,20 @@ impl<T> ShardedGenerationalPool<T> {
     pub fn try_new(capacity: usize, shards: usize) -> Result<Self, mem_materia_core::PoolError> {
         let count = shards.max(1).min(capacity.max(1));
         let mut storage = alloc::vec::Vec::new();
-        storage.try_reserve_exact(count).map_err(|_| mem_materia_core::PoolError::Allocation)?;
+        storage
+            .try_reserve_exact(count)
+            .map_err(|_| mem_materia_core::PoolError::Allocation)?;
         for index in 0..count {
             let size = capacity / count + usize::from(index < capacity % count);
-            storage.push(PoolShard(std::sync::Mutex::new(mem_materia_core::GenerationalPool::try_new(size)?)));
+            storage.push(PoolShard(std::sync::Mutex::new(
+                mem_materia_core::GenerationalPool::try_new(size)?,
+            )));
         }
-        Ok(Self { shards: storage, capacity, cursor: core::sync::atomic::AtomicUsize::new(0) })
+        Ok(Self {
+            shards: storage,
+            capacity,
+            cursor: core::sync::atomic::AtomicUsize::new(0),
+        })
     }
 
     /// Returns the configured total capacity without locking any shard.
@@ -175,7 +182,8 @@ impl<T> ShardedGenerationalPool<T> {
         let start = if count == 1 {
             0
         } else {
-            self.cursor.fetch_add(1, core::sync::atomic::Ordering::Relaxed)
+            self.cursor
+                .fetch_add(1, core::sync::atomic::Ordering::Relaxed)
         };
         self.try_insert_from(start, value)
     }
@@ -187,7 +195,13 @@ impl<T> ShardedGenerationalPool<T> {
             return Err(value);
         }
         let count = self.shards.len();
-        let start = if hint < count { hint } else if count.is_power_of_two() { hint & (count - 1) } else { hint % count };
+        let start = if hint < count {
+            hint
+        } else if count.is_power_of_two() {
+            hint & (count - 1)
+        } else {
+            hint % count
+        };
         for shard in (start..count).chain(0..start) {
             let mut pool = match self.shards[shard].0.try_lock() {
                 Ok(pool) => pool,
@@ -219,12 +233,21 @@ impl<T> ShardedGenerationalPool<T> {
 
     /// Removes a current key, waiting only for its own shard.
     pub fn remove(&self, key: ShardedKey) -> Option<T> {
-        self.shards.get(key.shard)?.0.lock().unwrap_or_else(|error| error.into_inner()).remove(key.key)
+        self.shards
+            .get(key.shard)?
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(key.key)
     }
 
     /// Attempts access without waiting for a busy shard.
     /// The callback must not call blocking pool operations: cross-shard lock cycles can deadlock.
-    pub fn try_with<R>(&self, key: ShardedKey, f: impl FnOnce(&T) -> R) -> Result<Option<R>, ShardedKey> {
+    pub fn try_with<R>(
+        &self,
+        key: ShardedKey,
+        f: impl FnOnce(&T) -> R,
+    ) -> Result<Option<R>, ShardedKey> {
         let Some(shard) = self.shards.get(key.shard) else {
             return Ok(None);
         };
@@ -238,7 +261,11 @@ impl<T> ShardedGenerationalPool<T> {
 
     /// Attempts exclusive access without waiting for a busy shard.
     /// The callback must not call blocking pool operations: cross-shard lock cycles can deadlock.
-    pub fn try_with_mut<R>(&self, key: ShardedKey, f: impl FnOnce(&mut T) -> R) -> Result<Option<R>, ShardedKey> {
+    pub fn try_with_mut<R>(
+        &self,
+        key: ShardedKey,
+        f: impl FnOnce(&mut T) -> R,
+    ) -> Result<Option<R>, ShardedKey> {
         let Some(shard) = self.shards.get(key.shard) else {
             return Ok(None);
         };
@@ -253,11 +280,15 @@ impl<T> ShardedGenerationalPool<T> {
     /// Accesses a current value while holding its shard lock.
     /// The callback must not call blocking pool operations: cross-shard lock cycles can deadlock.
     pub fn with<R>(&self, key: ShardedKey, f: impl FnOnce(&T) -> R) -> Option<R> {
-        let pool = self.shards.get(key.shard)?.0.lock().unwrap_or_else(|error| error.into_inner());
+        let pool = self
+            .shards
+            .get(key.shard)?
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         pool.get(key.key).map(f)
     }
 }
-
 
 #[cfg(all(test, feature = "aligned-pool"))]
 mod sharded_tests {
@@ -322,14 +353,29 @@ mod sharded_tests {
         let pool = ShardedGenerationalPool::try_new(1, 1).unwrap();
         let key = pool.try_insert(42).unwrap();
         let guard = pool.shards[0].0.lock().unwrap();
-        assert_eq!(pool.try_with(key, |_| panic!("busy callback")), Err::<Option<()>, _>(key));
-        assert_eq!(pool.try_with_mut(key, |_| panic!("busy callback")), Err::<Option<()>, _>(key));
+        assert_eq!(
+            pool.try_with(key, |_| panic!("busy callback")),
+            Err::<Option<()>, _>(key)
+        );
+        assert_eq!(
+            pool.try_with_mut(key, |_| panic!("busy callback")),
+            Err::<Option<()>, _>(key)
+        );
         drop(guard);
-        assert_eq!(pool.try_with_mut(key, |value| { *value += 1; *value }), Ok(Some(43)));
+        assert_eq!(
+            pool.try_with_mut(key, |value| {
+                *value += 1;
+                *value
+            }),
+            Ok(Some(43))
+        );
         assert_eq!(pool.try_with(key, |value| *value), Ok(Some(43)));
         assert_eq!(pool.remove(key), Some(43));
         let fresh = pool.try_insert(7).unwrap();
-        assert_eq!(pool.try_with_mut(key, |_| panic!("stale callback")), Ok::<Option<()>, _>(None));
+        assert_eq!(
+            pool.try_with_mut(key, |_| panic!("stale callback")),
+            Ok::<Option<()>, _>(None)
+        );
         assert_eq!(pool.try_with(fresh, |value| *value), Ok(Some(7)));
     }
 
@@ -405,7 +451,14 @@ mod sharded_tests {
                     });
                     samples.sort_unstable();
                     let percentile = |p: usize| samples[(samples.len() * p).div_ceil(100) - 1];
-                    std::println!("workers={workers} shards={shards} hinted={hinted} pairs/s={:.0} retries/pair={:.4} p50={}ns p95={}ns p99={}ns", (workers * 100_000) as f64 / elapsed.as_secs_f64(), retries as f64 / (workers * 100_000) as f64, percentile(50), percentile(95), percentile(99));
+                    std::println!(
+                        "workers={workers} shards={shards} hinted={hinted} pairs/s={:.0} retries/pair={:.4} p50={}ns p95={}ns p99={}ns",
+                        (workers * 100_000) as f64 / elapsed.as_secs_f64(),
+                        retries as f64 / (workers * 100_000) as f64,
+                        percentile(50),
+                        percentile(95),
+                        percentile(99)
+                    );
                 }
             }
         }
@@ -439,7 +492,6 @@ mod sharded_tests {
     }
 }
 
-
 /// Atomic key for a packed 32-bit payload slot. Scoped to its pool.
 #[cfg(target_has_atomic = "64")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -463,20 +515,33 @@ impl AtomicGenerationalPool {
     /// Preallocates all slots.
     pub fn try_new(capacity: usize) -> Result<Self, mem_materia_core::PoolError> {
         let mut slots = alloc::vec::Vec::new();
-        slots.try_reserve_exact(capacity).map_err(|_| mem_materia_core::PoolError::Allocation)?;
+        slots
+            .try_reserve_exact(capacity)
+            .map_err(|_| mem_materia_core::PoolError::Allocation)?;
         slots.resize_with(capacity, || core::sync::atomic::AtomicU64::new(0));
         let mut occupied = alloc::vec::Vec::new();
         let words = capacity.div_ceil(64);
-        occupied.try_reserve_exact(words).map_err(|_| mem_materia_core::PoolError::Allocation)?;
+        occupied
+            .try_reserve_exact(words)
+            .map_err(|_| mem_materia_core::PoolError::Allocation)?;
         occupied.resize_with(words, || core::sync::atomic::AtomicU64::new(0));
         let mut full_words = alloc::vec::Vec::new();
         let summaries = words.div_ceil(64);
-        full_words.try_reserve_exact(summaries).map_err(|_| mem_materia_core::PoolError::Allocation)?;
+        full_words
+            .try_reserve_exact(summaries)
+            .map_err(|_| mem_materia_core::PoolError::Allocation)?;
         full_words.resize_with(summaries, || core::sync::atomic::AtomicU64::new(0));
-        if capacity % 64 != 0 {
-            occupied[words - 1].store(u64::MAX << (capacity % 64), core::sync::atomic::Ordering::Relaxed);
+        if !capacity.is_multiple_of(64) {
+            occupied[words - 1].store(
+                u64::MAX << (capacity % 64),
+                core::sync::atomic::Ordering::Relaxed,
+            );
         }
-        Ok(Self { slots, occupied, full_words })
+        Ok(Self {
+            slots,
+            occupied,
+            full_words,
+        })
     }
 
     /// Returns the number of allocated slots, including retired slots.
@@ -572,7 +637,10 @@ impl AtomicGenerationalPool {
 
     /// Reads the payload only if the generation is current.
     pub fn get(&self, key: AtomicSlotKey) -> Option<core::num::NonZeroU32> {
-        let word = self.slots.get(key.index)?.load(core::sync::atomic::Ordering::Acquire);
+        let word = self
+            .slots
+            .get(key.index)?
+            .load(core::sync::atomic::Ordering::Acquire);
         if (word >> 32) as u32 != key.generation {
             return None;
         }
@@ -588,13 +656,17 @@ impl AtomicGenerationalPool {
             return None;
         }
         let value = core::num::NonZeroU32::new(old as u32)?;
-        slot.compare_exchange(old, old & 0xffff_ffff_0000_0000, Ordering::AcqRel, Ordering::Relaxed).ok()?;
+        slot.compare_exchange(
+            old,
+            old & 0xffff_ffff_0000_0000,
+            Ordering::AcqRel,
+            Ordering::Relaxed,
+        )
+        .ok()?;
         if key.generation != u32::MAX {
             let word = key.index / 64;
-            let previous = self.occupied[word].fetch_and(
-                !(1u64 << (key.index % 64)),
-                Ordering::AcqRel,
-            );
+            let previous =
+                self.occupied[word].fetch_and(!(1u64 << (key.index % 64)), Ordering::AcqRel);
             // Only a full-to-nonfull transition needs to invalidate the summary.
             if previous == u64::MAX {
                 self.full_words[word / 64].fetch_and(!(1u64 << (word % 64)), Ordering::Release);
@@ -714,7 +786,12 @@ mod atomic_slot_tests {
         assert_eq!(pool.try_insert_from(2, value), Err(value));
         assert_eq!(pool.remove(first), Some(value));
         assert_eq!(pool.try_insert_from(2, value).unwrap().index, 0);
-        assert_eq!(AtomicGenerationalPool::try_new(0).unwrap().try_insert_from(0, value), Err(value));
+        assert_eq!(
+            AtomicGenerationalPool::try_new(0)
+                .unwrap()
+                .try_insert_from(0, value),
+            Err(value)
+        );
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Portable byte ownership and range operations.
+//! Portable memory ownership, byte ranges and reusable typed storage.
 #![no_std]
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -20,7 +20,7 @@ pub enum PoolError {
     InvalidLayout,
     /// The underlying allocator could not allocate pool storage or metadata.
     Allocation,
-    /// No slot was claimed during the nonblocking scan.
+    /// No slot was available within the pool or index limit.
     Exhausted,
     /// The requested layout differs from the fixed pool layout.
     LayoutMismatch,
