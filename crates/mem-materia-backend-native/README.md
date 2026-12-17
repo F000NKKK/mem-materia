@@ -26,6 +26,7 @@ Native storage implementation backed by Rust's global allocator. Provides explic
 - `SlabPool`: fixed-layout bounded slab with exclusive owned or borrowed leases, locality-aware acquisition, and batch/group reservations.
 - `runtime-dispatch`: optional hardware capability detection and batch bitmap kernel selection.
 - `aligned-pool`: optional lazy `AlignedPool` with a slot limit and explicit idle reclamation; `try_new` distinguishes invalid layouts from allocation failure.
+- `sharded-pool` (unreleased): preallocated typed slots with one mutex per shard. Requires `std`, not `aligned-pool`.
 
 ## 📦 Installation
 
@@ -89,7 +90,7 @@ of the binaries between paired runs.
 ### Sharded typed-slot throughput
 
 ```sh
-cargo run --locked --release -p mem-materia-backend-native --features aligned-pool --example sharded_slots_bench -- 150000 6
+cargo run --locked --release -p mem-materia-backend-native --features sharded-pool --example sharded_slots_bench -- 150000 6
 ```
 
 The example reports one CSV row per sample. All cases share a 64-slot pool,

@@ -21,11 +21,12 @@ POLICY = {
     FACADE: {CORE: False, PLATFORM: False, NATIVE: True},
 }
 FEATURES = {
-    NATIVE: {"runtime-dispatch": set(), "aligned-pool": set()},
+    NATIVE: {"runtime-dispatch": set(), "aligned-pool": set(), "sharded-pool": set()},
     FACADE: {
         "native": {f"dep:{NATIVE}"},
         "runtime-dispatch": {"native", f"{NATIVE}/runtime-dispatch"},
         "aligned-pool": {"native", f"{NATIVE}/aligned-pool"},
+        "sharded-pool": {"native", f"{NATIVE}/sharded-pool"},
     },
 }
 

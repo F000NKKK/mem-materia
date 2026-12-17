@@ -60,7 +60,7 @@ without measurements and provider guarantees.
 The four-crate graph is checked by [scripts/check_architecture.py](scripts/check_architecture.py)
 using Cargo metadata without resolving external dependencies. Core has no dependencies. Platform depends only on Cap Potentia. The native backend depends on Platform and Core (which owns `PoolError`); the facade
 uses Core and Platform and activates the native backend through the explicit
-`native` feature (also selected by `runtime-dispatch` and `aligned-pool`). Default features are empty. Internal edges must refer to the correct workspace packages; Cap Potentia is the sole reviewed external dependency. New crates, external dependencies (including
+`native` feature (also selected by `runtime-dispatch`, `aligned-pool`, and the unreleased `sharded-pool`). Default features are empty. Internal edges must refer to the correct workspace packages; Cap Potentia is the sole reviewed external dependency. New crates, external dependencies (including
 test/build dependencies), target-specific edges and changed feature contracts
 require explicit review. This is a declaration check, not an unsafe-code audit
 or a proof of runtime memory behavior.

@@ -35,6 +35,7 @@ jobs:
       - run: cargo test -p mem-materia-backend-native --no-default-features
       - run: cargo test -p mem-materia --features runtime-dispatch
       - run: cargo test -p mem-materia --features aligned-pool
+      - run: cargo test --locked -p mem-materia --no-default-features --features sharded-pool --test typed_slots
       - run: cargo test --workspace --all-features
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo doc --workspace --all-features --no-deps
@@ -68,7 +69,7 @@ jobs:
           -- --skip concurrent_claim_and_remove_preserve_exclusivity
           --skip concurrent_search_reuses_every_vacancy_across_summary_words
       - name: Typed pool ownership through the public facade
-        run: cargo miri test --locked -p mem-materia --features aligned-pool --test typed_slots
+        run: cargo miri test --locked -p mem-materia --no-default-features --features sharded-pool --test typed_slots
 
   msrv:
     runs-on: ubuntu-latest

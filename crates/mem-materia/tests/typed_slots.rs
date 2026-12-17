@@ -83,9 +83,9 @@ fn two_atomic_workers_reuse_slots_without_reviving_stale_keys() {
     assert_eq!(pool.remove(second), Some(NonZeroU32::MAX));
 }
 
-#[cfg(feature = "aligned-pool")]
+#[cfg(feature = "sharded-pool")]
 #[test]
-fn aligned_pool_feature_exposes_cross_thread_typed_admission() {
+fn sharded_pool_feature_exposes_cross_thread_typed_admission() {
     use mem_materia::native::{ShardedGenerationalPool, ShardedKey};
 
     let pool = ShardedGenerationalPool::try_new(2, 2).unwrap();

@@ -66,6 +66,11 @@ assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
 Use `input.discard_prefix(n)` when consumed bytes are no longer needed.
 Unlike `take_prefix`, it does not create a second owner for a partial segment.
 
+The unreleased `sharded-pool` feature selects `native::ShardedGenerationalPool<T>`
+for typed slots shared across threads. It uses `std` and is independent of
+`aligned-pool`. A single owner can use the portable `GenerationalSlab<T>`
+without any feature.
+
 ## Hardware capabilities
 
 The platform crate uses [Cap Potentia 0.1.0](https://crates.io/crates/cap-potentia) for typed CPU capability sets and provider contracts. The core remains dependency-free. Native detection is cached; kernel selection occurs at pool construction, not on each checkout. Linux, Windows and macOS use the same portable contracts.

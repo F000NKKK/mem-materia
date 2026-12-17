@@ -27,6 +27,7 @@ Application-facing facade for Mem Materia. Reexports the portable core and platf
 - `native`: global heap and bounded `SlabPool` with owned, borrowed and grouped leases.
 - `runtime-dispatch`: optional native CPU capability selection; implies `native`.
 - `aligned-pool`: optional lazy aligned storage with idle reclamation; implies `native`.
+- `sharded-pool` (unreleased): fixed-capacity typed storage, independent of `aligned-pool`; implies `native` and uses `std`.
 
 The next release adds portable typed storage: `Slab` for reusable indices,
 `GenerationalSlab` for checked `GenerationKey` values, and
@@ -36,7 +37,7 @@ access a later occupant of that slot. These are separate from the native
 
 For the new pools, the facade keeps portable types at the crate root.
 With `native`, `mem_materia::native::AtomicGenerationalPool` stores
-`NonZeroU32` payloads on targets with 64-bit atomics. With `aligned-pool`,
+`NonZeroU32` payloads on targets with 64-bit atomics. With the unreleased `sharded-pool` feature,
 `mem_materia::native::ShardedGenerationalPool<T>` offers typed storage
 with independent shard locks. Its nonblocking operations may fail under
 contention without consuming the caller's value or key.

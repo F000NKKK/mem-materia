@@ -4,7 +4,11 @@
 #![warn(missing_docs)]
 
 extern crate alloc;
-#[cfg(any(feature = "runtime-dispatch", feature = "aligned-pool"))]
+#[cfg(any(
+    feature = "runtime-dispatch",
+    feature = "aligned-pool",
+    feature = "sharded-pool"
+))]
 extern crate std;
 
 #[cfg(feature = "runtime-dispatch")]
@@ -20,9 +24,9 @@ mod atomic_slots;
 #[cfg(target_has_atomic = "64")]
 pub use atomic_slots::{AtomicGenerationalPool, AtomicSlotKey};
 
-#[cfg(feature = "aligned-pool")]
+#[cfg(feature = "sharded-pool")]
 mod sharded_slots;
-#[cfg(feature = "aligned-pool")]
+#[cfg(feature = "sharded-pool")]
 pub use sharded_slots::{ShardedGenerationalPool, ShardedKey};
 
 mod pool;
