@@ -438,3 +438,86 @@ mod sharded_tests {
         });
     }
 }
+
+
+/// Atomic key for a packed 32-bit payload slot. Scoped to its pool.
+#[cfg(target_has_atomic = "64")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AtomicSlotKey {
+    index: usize,
+    generation: u32,
+}
+
+/// Fixed-capacity atomic storage for nonzero 32-bit payloads.
+/// Each slot packs its generation and payload into one atomic word.
+/// Exhausted generations retire their slot rather than wrapping.
+#[cfg(target_has_atomic = "64")]
+pub struct AtomicGenerationalPool {
+    slots: alloc::vec::Vec<core::sync::atomic::AtomicU64>,
+}
+
+#[cfg(target_has_atomic = "64")]
+impl AtomicGenerationalPool {
+    /// Preallocates all slots.
+    pub fn try_new(capacity: usize) -> Result<Self, mem_materia_core::PoolError> {
+        let mut slots = alloc::vec::Vec::new();
+        slots.try_reserve_exact(capacity).map_err(|_| mem_materia_core::PoolError::Allocation)?;
+        slots.resize_with(capacity, || core::sync::atomic::AtomicU64::new(0));
+        Ok(Self { slots })
+    }
+
+    /// Attempts to claim a specific slot without waiting.
+    pub fn try_claim(&self, index: usize, value: core::num::NonZeroU32) -> Option<AtomicSlotKey> {
+        use core::sync::atomic::Ordering;
+        let slot = self.slots.get(index)?;
+        let old = slot.load(Ordering::Relaxed);
+        if old as u32 != 0 {
+            return None;
+        }
+        let generation = ((old >> 32) as u32).checked_add(1)?;
+        let new = (u64::from(generation) << 32) | u64::from(value.get());
+        slot.compare_exchange(old, new, Ordering::AcqRel, Ordering::Relaxed).ok()?;
+        Some(AtomicSlotKey { index, generation })
+    }
+
+    /// Reads the payload only if the generation is current.
+    pub fn get(&self, key: AtomicSlotKey) -> Option<core::num::NonZeroU32> {
+        let word = self.slots.get(key.index)?.load(core::sync::atomic::Ordering::Acquire);
+        if (word >> 32) as u32 != key.generation {
+            return None;
+        }
+        core::num::NonZeroU32::new(word as u32)
+    }
+
+    /// Removes the current payload with a single compare-and-exchange attempt.
+    pub fn remove(&self, key: AtomicSlotKey) -> Option<core::num::NonZeroU32> {
+        use core::sync::atomic::Ordering;
+        let slot = self.slots.get(key.index)?;
+        let old = slot.load(Ordering::Acquire);
+        if (old >> 32) as u32 != key.generation {
+            return None;
+        }
+        let value = core::num::NonZeroU32::new(old as u32)?;
+        slot.compare_exchange(old, old & 0xffff_ffff_0000_0000, Ordering::AcqRel, Ordering::Relaxed).ok()?;
+        Some(value)
+    }
+}
+
+#[cfg(all(test, target_has_atomic = "64"))]
+mod atomic_slot_tests {
+    use super::*;
+    use core::num::NonZeroU32;
+
+    #[test]
+    fn repeated_payload_does_not_revive_stale_key() {
+        let pool = AtomicGenerationalPool::try_new(1).unwrap();
+        let value = NonZeroU32::new(7).unwrap();
+        let old = pool.try_claim(0, value).unwrap();
+        assert_eq!(pool.remove(old), Some(value));
+        let new = pool.try_claim(0, value).unwrap();
+        assert_ne!(old, new);
+        assert_eq!(pool.get(old), None);
+        assert_eq!(pool.remove(old), None);
+        assert_eq!(pool.get(new), Some(value));
+    }
+}
