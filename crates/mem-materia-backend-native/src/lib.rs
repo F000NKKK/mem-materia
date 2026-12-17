@@ -455,6 +455,7 @@ pub struct AtomicSlotKey {
 pub struct AtomicGenerationalPool {
     slots: alloc::vec::Vec<core::sync::atomic::AtomicU64>,
     occupied: alloc::vec::Vec<core::sync::atomic::AtomicU64>,
+    full_words: alloc::vec::Vec<core::sync::atomic::AtomicU64>,
 }
 
 #[cfg(target_has_atomic = "64")]
@@ -468,7 +469,14 @@ impl AtomicGenerationalPool {
         let words = capacity.div_ceil(64);
         occupied.try_reserve_exact(words).map_err(|_| mem_materia_core::PoolError::Allocation)?;
         occupied.resize_with(words, || core::sync::atomic::AtomicU64::new(0));
-        Ok(Self { slots, occupied })
+        let mut full_words = alloc::vec::Vec::new();
+        let summaries = words.div_ceil(64);
+        full_words.try_reserve_exact(summaries).map_err(|_| mem_materia_core::PoolError::Allocation)?;
+        full_words.resize_with(summaries, || core::sync::atomic::AtomicU64::new(0));
+        if capacity % 64 != 0 {
+            occupied[words - 1].store(u64::MAX << (capacity % 64), core::sync::atomic::Ordering::Relaxed);
+        }
+        Ok(Self { slots, occupied, full_words })
     }
 
     /// Returns the number of allocated slots, including retired slots.
@@ -493,7 +501,18 @@ impl AtomicGenerationalPool {
             if lo == hi {
                 continue;
             }
-            for word in lo / 64..=(hi - 1) / 64 {
+            let first_word = lo / 64;
+            let last_word = (hi - 1) / 64;
+            for summary in first_word / 64..=last_word / 64 {
+                let base_word = summary * 64;
+                let lower_word = first_word.saturating_sub(base_word);
+                let upper_word = (last_word - base_word).min(63);
+                let mut words = !self.full_words[summary].load(Ordering::Acquire)
+                    & (u64::MAX << lower_word)
+                    & (u64::MAX >> (63 - upper_word));
+                while words != 0 {
+                    let word = base_word + words.trailing_zeros() as usize;
+                    words &= words - 1;
                 let base = word * 64;
                 let lower = lo.saturating_sub(base);
                 let upper = (hi - base).min(64);
@@ -508,6 +527,7 @@ impl AtomicGenerationalPool {
                 }
             }
         }
+        }
         Err(value)
     }
 
@@ -517,10 +537,22 @@ impl AtomicGenerationalPool {
         let slot = self.slots.get(index)?;
         let mask = 1u64 << (index % 64);
         let bitmap = &self.occupied[index / 64];
-        if bitmap.load(Ordering::Relaxed) & mask != 0
-            || bitmap.fetch_or(mask, Ordering::Acquire) & mask != 0
-        {
+        if bitmap.load(Ordering::Relaxed) & mask != 0 {
             return None;
+        }
+        let previous = bitmap.fetch_or(mask, Ordering::AcqRel);
+        if previous & mask != 0 {
+            return None;
+        }
+        if previous | mask == u64::MAX {
+            let word = index / 64;
+            let summary = &self.full_words[word / 64];
+            let flag = 1u64 << (word % 64);
+            summary.fetch_or(flag, Ordering::AcqRel);
+            // A concurrent release may have happened before publication.
+            if bitmap.load(Ordering::Acquire) != u64::MAX {
+                summary.fetch_and(!flag, Ordering::Release);
+            }
         }
         let old = slot.load(Ordering::Relaxed);
         let Some(generation) = ((old >> 32) as u32).checked_add(1) else {
@@ -553,7 +585,9 @@ impl AtomicGenerationalPool {
         let value = core::num::NonZeroU32::new(old as u32)?;
         slot.compare_exchange(old, old & 0xffff_ffff_0000_0000, Ordering::AcqRel, Ordering::Relaxed).ok()?;
         if key.generation != u32::MAX {
-            self.occupied[key.index / 64].fetch_and(!(1u64 << (key.index % 64)), Ordering::Release);
+            let word = key.index / 64;
+            self.occupied[word].fetch_and(!(1u64 << (key.index % 64)), Ordering::AcqRel);
+            self.full_words[word / 64].fetch_and(!(1u64 << (word % 64)), Ordering::Release);
         }
         Some(value)
     }
