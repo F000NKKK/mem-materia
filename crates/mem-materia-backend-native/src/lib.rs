@@ -270,6 +270,50 @@ mod sharded_tests {
     }
 
     #[test]
+    #[ignore = "manual release-mode throughput measurement"]
+    fn benchmark_sharded_churn() {
+        for workers in [1, 2, 4, 8, 16] {
+            for shards in [1, workers] {
+                for hinted in [false, true] {
+                    let pool = ShardedGenerationalPool::try_new(workers * 8, shards).unwrap();
+                    let barrier = std::sync::Barrier::new(workers + 1);
+                    let elapsed = std::thread::scope(|scope| {
+                        for worker in 0..workers {
+                            let pool = &pool;
+                            let barrier = &barrier;
+                            scope.spawn(move || {
+                                barrier.wait();
+                                for step in 0..100_000 {
+                                    let mut value = step;
+                                    let key = loop {
+                                        let result = if hinted {
+                                            pool.try_insert_from(worker, value)
+                                        } else {
+                                            pool.try_insert(value)
+                                        };
+                                        match result {
+                                            Ok(key) => break key,
+                                            Err(returned) => {
+                                                value = returned;
+                                                core::hint::spin_loop();
+                                            }
+                                        }
+                                    };
+                                    assert_eq!(pool.remove(key), Some(step));
+                                }
+                            });
+                        }
+                        let start = std::time::Instant::now();
+                        barrier.wait();
+                        start
+                    }).elapsed();
+                    std::println!("workers={workers} shards={shards} hinted={hinted} pairs/s={:.0}", (workers * 100_000) as f64 / elapsed.as_secs_f64());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn concurrent_churn_with_worker_hints() {
         let pool = ShardedGenerationalPool::try_new(64, 8).unwrap();
         std::thread::scope(|scope| {
