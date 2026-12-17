@@ -456,7 +456,6 @@ pub struct AtomicGenerationalPool {
     slots: alloc::vec::Vec<core::sync::atomic::AtomicU64>,
     occupied: alloc::vec::Vec<core::sync::atomic::AtomicU64>,
     full_words: alloc::vec::Vec<core::sync::atomic::AtomicU64>,
-    full_words: alloc::vec::Vec<core::sync::atomic::AtomicU64>,
 }
 
 #[cfg(target_has_atomic = "64")]
@@ -498,38 +497,41 @@ impl AtomicGenerationalPool {
         }
         let start = hint % count;
         use core::sync::atomic::Ordering;
+        // Summary bits are advisory: concurrent updates can leave stale hints.
+        // Fall back to the authoritative bitmap before reporting exhaustion.
         for use_summary in [true, false] {
-        for (lo, hi) in [(start, count), (0, start)] {
-            if lo == hi {
-                continue;
-            }
-            let first_word = lo / 64;
-            let last_word = (hi - 1) / 64;
-            for summary in first_word / 64..=last_word / 64 {
-                let base_word = summary * 64;
-                let lower_word = first_word.saturating_sub(base_word);
-                let upper_word = (last_word - base_word).min(63);
-                let mut words = !self.full_words[summary].load(Ordering::Acquire)
-                    & (u64::MAX << lower_word)
-                    & (u64::MAX >> (63 - upper_word));
-                while words != 0 {
-                    let word = base_word + words.trailing_zeros() as usize;
-                    words &= words - 1;
-                let base = word * 64;
-                let lower = lo.saturating_sub(base);
-                let upper = (hi - base).min(64);
-                let mask = (u64::MAX << lower) & (u64::MAX >> (64 - upper));
-                let mut candidates = !self.occupied[word].load(Ordering::Relaxed) & mask;
-                while candidates != 0 {
-                    let bit = candidates.trailing_zeros() as usize;
-                    candidates &= candidates - 1;
-                    if let Some(key) = self.try_claim(base + bit, value) {
-                        return Ok(key);
+            for (lo, hi) in [(start, count), (0, start)] {
+                if lo == hi {
+                    continue;
+                }
+                let first_word = lo / 64;
+                let last_word = (hi - 1) / 64;
+                for summary in first_word / 64..=last_word / 64 {
+                    let base_word = summary * 64;
+                    let lower_word = first_word.saturating_sub(base_word);
+                    let upper_word = (last_word - base_word).min(63);
+                    let full = self.full_words[summary].load(Ordering::Acquire);
+                    let mut words = (if use_summary { !full } else { full })
+                        & (u64::MAX << lower_word)
+                        & (u64::MAX >> (63 - upper_word));
+                    while words != 0 {
+                        let word = base_word + words.trailing_zeros() as usize;
+                        words &= words - 1;
+                        let base = word * 64;
+                        let lower = lo.saturating_sub(base);
+                        let upper = (hi - base).min(64);
+                        let mask = (u64::MAX << lower) & (u64::MAX >> (64 - upper));
+                        let mut candidates = !self.occupied[word].load(Ordering::Relaxed) & mask;
+                        while candidates != 0 {
+                            let bit = candidates.trailing_zeros() as usize;
+                            candidates &= candidates - 1;
+                            if let Some(key) = self.try_claim(base + bit, value) {
+                                return Ok(key);
+                            }
+                        }
                     }
                 }
             }
-        }
-        }
         }
         Err(value)
     }
@@ -556,9 +558,6 @@ impl AtomicGenerationalPool {
             if bitmap.load(Ordering::Acquire) != u64::MAX {
                 summary.fetch_and(!flag, Ordering::Release);
             }
-        }
-        if bitmap.load(Ordering::Relaxed) == u64::MAX {
-            self.full_words[index / 4096].fetch_or(1u64 << ((index / 64) % 64), Ordering::Relaxed);
         }
         let old = slot.load(Ordering::Relaxed);
         let Some(generation) = ((old >> 32) as u32).checked_add(1) else {
@@ -630,6 +629,18 @@ mod atomic_slot_tests {
         let word = pool.slots[0].load(core::sync::atomic::Ordering::Relaxed);
         assert_eq!(word >> 32, 80_000);
         assert_eq!(word as u32, 0);
+    }
+
+    #[test]
+    fn stale_summary_cannot_hide_free_slots() {
+        let pool = AtomicGenerationalPool::try_new(4097).unwrap();
+        for word in &pool.full_words {
+            word.store(u64::MAX, core::sync::atomic::Ordering::Relaxed);
+        }
+        let value = NonZeroU32::new(1).unwrap();
+        let key = pool.try_insert_from(4096, value).unwrap();
+        assert_eq!(key.index, 4096);
+        assert_eq!(pool.remove(key), Some(value));
     }
 
     #[test]
