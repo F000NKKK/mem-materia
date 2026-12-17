@@ -74,6 +74,14 @@ impl<T> Slab<T> {
         })
     }
 
+    /// Inserts without panicking on allocation failure, returning the input on failure.
+    pub fn try_insert(&mut self, value: T) -> Result<usize, T> {
+        if self.free.is_none() && self.slots.try_reserve(1).is_err() {
+            return Err(value);
+        }
+        Ok(self.insert(value))
+    }
+
     /// Borrows an occupied slot.
     pub fn get(&self, index: usize) -> Option<&T> {
         match self.slots.get(index)? {
@@ -162,13 +170,15 @@ impl<T> GenerationalSlab<T> {
         self.slots.is_empty()
     }
 
-    /// Inserts a value, returning it unchanged if generations are exhausted.
+    /// Inserts a value, returning it unchanged on allocation or generation exhaustion.
     pub fn try_insert(&mut self, value: T) -> Result<GenerationKey, T> {
         let generation = self.next_generation;
         let Some(next) = generation.checked_add(1) else {
             return Err(value);
         };
-        let index = self.slots.insert((generation, value));
+        let index = self.slots
+            .try_insert((generation, value))
+            .map_err(|(_, value)| value)?;
         self.next_generation = next;
         Ok(GenerationKey { index, generation })
     }
@@ -264,6 +274,17 @@ impl<T> GenerationalPool<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fallible_insert_reuses_reserved_storage() {
+        let mut slab = Slab::new();
+        slab.try_reserve(1).unwrap();
+        let capacity = slab.slots.capacity();
+        let index = slab.try_insert(10).unwrap();
+        assert_eq!(slab.remove(index), Some(10));
+        assert_eq!(slab.try_insert(20), Ok(index));
+        assert_eq!(slab.slots.capacity(), capacity);
+    }
 
     #[test]
     fn iteration_skips_vacancies_and_returns_current_keys() {
