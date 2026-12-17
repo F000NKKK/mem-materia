@@ -59,7 +59,7 @@ assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
 В отличие от `take_prefix`, операция не создаёт второго владельца при
 частичном удалении сегмента.
 
-В следующей версии фича `sharded-pool` отдельно включает
+Фича `sharded-pool` отдельно включает
 `native::ShardedGenerationalPool<T>` для типизированных слотов с доступом
 из нескольких потоков. Она использует `std`, но не включает `aligned-pool`.
 Методы `with` и `with_mut` дают ограниченное временем callback заимствование
@@ -68,24 +68,44 @@ assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
 а callback не должен повторно вызывать блокирующие операции пула.
 Для одного владельца есть переносимый `GenerationalSlab<T>` без фич.
 
+### Атомарный пул типизированных значений
+
+С фичей `native` на целях с 64-битными атомиками доступен `AtomicTypedPool<T>`.
+Он выдаёт разделяемые заимствования и допускает изменение через короткий
+callback. Занятый слот возвращает `SlotBusy`; это не устаревший ключ.
+Для совместного доступа из потоков нужен `T: Send + Sync`.
+
+```rust
+use mem_materia::native::{AtomicTypedPool, SlotBusy};
+
+let pool = AtomicTypedPool::try_new(1).unwrap();
+let key = pool.try_insert_from(0, String::from("job")).unwrap();
+let lease = pool.try_read(key).unwrap().unwrap();
+assert_eq!(lease.as_str(), "job");
+assert_eq!(pool.try_remove(key), Err(SlotBusy));
+drop(lease);
+assert_eq!(pool.try_with_mut(key, |job| job.push('!')), Ok(Some(())));
+assert_eq!(pool.try_remove(key).unwrap().as_deref(), Some("job!"));
+```
+
 ## Аппаратные возможности
 
 Платформенный крейт использует [Cap Potentia 0.1.0](https://crates.io/crates/cap-potentia) для типизированных наборов возможностей CPU и контрактов провайдеров. Ядро остаётся без зависимостей. Обнаружение CPU кешируется, выбор вычислительного ядра выполняется при создании пула. Linux, Windows и macOS используют единые переносимые контракты.
 
 ## 📦 Установка
 
-Линия `0.4.0` требует Rust **1.100.0** или новее и использует редакцию
+Линия `0.5.0` требует Rust **1.100.0** или новее и использует редакцию
 Rust 2024 (Cargo resolver 3). Все четыре крейта имеют общую версию и MSRV.
 Для линии 0.1 минимальной версией остаётся Rust 1.85.
 Статус релиза и изменения — в [CHANGELOG.md](CHANGELOG.md).
 
 ```toml
 [dependencies]
-mem-materia = "0.4.0"
+mem-materia = "0.5.0"
 # Для slab-пула:
-# mem-materia = { version = "0.4.0", features = ["native"] }
+# mem-materia = { version = "0.5.0", features = ["native"] }
 # Для CPU dispatch и ленивого пула:
-# mem-materia = { version = "0.4.0", features = ["runtime-dispatch", "aligned-pool"] }
+# mem-materia = { version = "0.5.0", features = ["runtime-dispatch", "aligned-pool"] }
 ```
 
 | Крейт | Реестр | Документация |
@@ -121,7 +141,7 @@ cargo +1.100.0 test --workspace --all-features
 
 ### Выпуск воркспейса
 
-Для подготовленной версии 0.4.0 команда `python3 scripts/release.py --finalize --dry-run` показывает план. После успешного CI публикация выполняется через `python3 scripts/release.py --finalize --publish`.
+Метаданные и журнал изменений 0.5.0 готовы. После CI публикуйте без повторного бампа: `python3 scripts/release.py --publish`.
 Перед бампом запиши изменения в раздел `## [Unreleased]` файла `CHANGELOG.md`.
 Без `--publish` файлы готовятся локально для проверки. С `--publish` нужны
 доступ к реестру Cargo и авторизованный `gh`: скрипт проверяет сборку,

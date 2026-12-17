@@ -30,7 +30,7 @@ Dependency-free memory primitives for Rust using `no_std + alloc`. This crate is
 - `take_prefix` transfers complete segment owners and shares only the affected boundary segment; `discard_prefix` consumes bytes without creating a second owner.
 - Borrowed chunk traversal is exact-size and double-ended.
 
-The next release adds portable typed storage: `Slab` for reusable indices,
+Portable typed storage includes: `Slab` for reusable indices,
 `GenerationalSlab` for checked `GenerationKey` values, and
 `GenerationalPool` for fixed-capacity admission. A removed key cannot
 access a later occupant of that slot. These are separate from the native
@@ -38,11 +38,11 @@ access a later occupant of that slot. These are separate from the native
 
 ## 📦 Installation
 
-Version 0.4.0 requires Rust 1.100.0 or newer (edition 2024).
+Version 0.5.0 requires Rust 1.100.0 or newer (edition 2024).
 
 ```toml
 [dependencies]
-mem-materia-core = "0.4.0"
+mem-materia-core = "0.5.0"
 ```
 
 ## 🎓 Quick Start

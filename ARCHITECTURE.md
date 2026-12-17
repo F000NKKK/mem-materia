@@ -8,7 +8,7 @@ The workspace targets Rust 1.100.0 (MSRV), edition 2024 and Cargo resolver 3.
 
 - Core: no_std + alloc, safe Rust, no runtime or platform dependency.
 - Platform: no_std contracts for initialized byte storage with explicit layout.
-- Backends: implement platform contracts; unsafe code stays at the allocation boundary.
+- Backends: implement platform contracts; unsafe code stays at the allocation and slot-storage boundaries.
 - Facade: re-export the same types, never duplicate them.
 
 ## Ownership and performance invariants
@@ -60,7 +60,7 @@ without measurements and provider guarantees.
 The four-crate graph is checked by [scripts/check_architecture.py](scripts/check_architecture.py)
 using Cargo metadata without resolving external dependencies. Core has no dependencies. Platform depends only on Cap Potentia. The native backend depends on Platform and Core (which owns `PoolError`); the facade
 uses Core and Platform and activates the native backend through the explicit
-`native` feature (also selected by `runtime-dispatch`, `aligned-pool`, and the unreleased `sharded-pool`). Default features are empty. Internal edges must refer to the correct workspace packages; Cap Potentia is the sole reviewed external dependency. New crates, external dependencies (including
+`native` feature (also selected by `runtime-dispatch`, `aligned-pool`, and `sharded-pool`). Default features are empty. Internal edges must refer to the correct workspace packages; Cap Potentia is the sole reviewed external dependency. New crates, external dependencies (including
 test/build dependencies), target-specific edges and changed feature contracts
 require explicit review. This is a declaration check, not an unsafe-code audit
 or a proof of runtime memory behavior.
@@ -115,7 +115,7 @@ returns `PoolError::Exhausted`, and retains it until its final owner drops.
 The two policies share canonical buffer owners and the existing native
 backend; no implicit selection, duplicate core types or new crate is needed.
 Existing `AlignedPool` callers retain their contract. Slab users explicitly
-choose `SlabPool` (the unreleased stabilization branch's former name).
+choose `SlabPool` for fixed-size reusable byte storage.
 
 ## Locality hints for concurrent pool acquisition
 
@@ -232,3 +232,14 @@ runtime-dispatch profiles remain explicit. Compare group reclamation,
 locality hints, same-binary dispatch and heap allocation separately; an
 individual tiny allocation can be faster on the global heap. The slab is
 bounded by configured capacity and retained until the final owner drops.
+
+## Atomic typed ownership
+
+`AtomicTypedPool<T>` is native storage for targets with 64-bit atomics,
+not a new core dependency. Each preallocated slot publishes its generation,
+writer/reservation flags and reader count through one atomic state word.
+The value is accessed only after a successful reader-count or exclusive
+transition; releasing a lease or scoped mutation publishes before reuse.
+A removal reservation rejects new shared leases but preserves existing ones.
+Dropping the reservation reopens the slot; sustained contention does not
+guarantee admission. Slots retire rather than wrapping a generation.

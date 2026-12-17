@@ -26,17 +26,17 @@ Native storage implementation backed by Rust's global allocator. Provides explic
 - `SlabPool`: fixed-layout bounded slab with exclusive owned or borrowed leases, locality-aware acquisition, and batch/group reservations.
 - `runtime-dispatch`: optional hardware capability detection and batch bitmap kernel selection.
 - `aligned-pool`: optional lazy `AlignedPool` with a slot limit and explicit idle reclamation; `try_new` distinguishes invalid layouts from allocation failure.
-- `sharded-pool` (unreleased): preallocated typed slots with one mutex per shard, scoped shared/exclusive callback borrows (`with` / `with_mut`), and nonblocking access variants. Requires `std`, not `aligned-pool`.
+- `sharded-pool`: preallocated typed slots with one mutex per shard, scoped shared/exclusive callback borrows (`with` / `with_mut`), and nonblocking access variants. Requires `std`, not `aligned-pool`.
 
 ## 📦 Installation
 
-Version 0.4.0 requires Rust 1.100.0 or newer (edition 2024).
+Version 0.5.0 requires Rust 1.100.0 or newer (edition 2024).
 
 ```toml
 [dependencies]
-mem-materia-backend-native = "0.4.0"
+mem-materia-backend-native = "0.5.0"
 # Optional features:
-# mem-materia-backend-native = { version = "0.4.0", features = ["runtime-dispatch", "aligned-pool"] }
+# mem-materia-backend-native = { version = "0.5.0", features = ["runtime-dispatch", "aligned-pool"] }
 ```
 
 ## 🎓 Quick Start
@@ -53,6 +53,27 @@ drop(lease);
 ```
 
 With `runtime-dispatch` enabled, `hardware::NativeCapabilities` implements the canonical Cap Potentia provider contract. The cached CPU snapshot is shared across pools; callers may disable capabilities but cannot enable unsupported instructions.
+
+### Atomic typed borrowing
+
+`AtomicTypedPool<T>` offers nonblocking shared leases, scoped mutable
+borrows and removal reservations on targets with 64-bit atomics.
+Shared cross-thread access requires `T: Send + Sync`; contention is
+`Err(SlotBusy)`, not a stale-key result. For owned `NonZeroU32` values
+without borrowing, choose the separate packed `AtomicGenerationalPool`.
+
+```rust
+use mem_materia_backend_native::{AtomicTypedPool, SlotBusy};
+
+let pool = AtomicTypedPool::try_new(1).unwrap();
+let key = pool.try_insert_from(0, String::from("job")).unwrap();
+let lease = pool.try_read(key).unwrap().unwrap();
+assert_eq!(lease.as_str(), "job");
+assert_eq!(pool.try_remove(key), Err(SlotBusy));
+drop(lease);
+assert_eq!(pool.try_with_mut(key, |job| job.push('!')), Ok(Some(())));
+assert_eq!(pool.try_remove(key).unwrap().as_deref(), Some("job!"));
+```
 
 ## 📜 Contract Notes
 

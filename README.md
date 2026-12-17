@@ -66,7 +66,7 @@ assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
 Use `input.discard_prefix(n)` when consumed bytes are no longer needed.
 Unlike `take_prefix`, it does not create a second owner for a partial segment.
 
-The unreleased `sharded-pool` feature selects `native::ShardedGenerationalPool<T>`
+The `sharded-pool` feature selects `native::ShardedGenerationalPool<T>`
 for typed slots shared across threads. It uses `std` and is independent of
 `aligned-pool`. `with` and `with_mut` provide scoped shared/exclusive borrows;
 `try_with` and `try_with_mut` report shard contention without waiting. The
@@ -74,11 +74,32 @@ callback borrow cannot escape the lock, and callbacks must not re-enter
 blocking pool operations. A single owner can use the portable
 `GenerationalSlab<T>` without any feature.
 
+### Atomic typed slots
+
+Enable `native`. `AtomicTypedPool<T>` offers nonblocking shared leases, scoped mutable
+borrows and removal reservations on targets with 64-bit atomics.
+Shared cross-thread access requires `T: Send + Sync`; contention is
+`Err(SlotBusy)`, not a stale-key result. For owned `NonZeroU32` values
+without borrowing, choose the separate packed `AtomicGenerationalPool`.
+
+```rust
+use mem_materia::native::{AtomicTypedPool, SlotBusy};
+
+let pool = AtomicTypedPool::try_new(1).unwrap();
+let key = pool.try_insert_from(0, String::from("job")).unwrap();
+let lease = pool.try_read(key).unwrap().unwrap();
+assert_eq!(lease.as_str(), "job");
+assert_eq!(pool.try_remove(key), Err(SlotBusy));
+drop(lease);
+assert_eq!(pool.try_with_mut(key, |job| job.push('!')), Ok(Some(())));
+assert_eq!(pool.try_remove(key).unwrap().as_deref(), Some("job!"));
+```
+
 ## Hardware capabilities
 
 The platform crate uses [Cap Potentia 0.1.0](https://crates.io/crates/cap-potentia) for typed CPU capability sets and provider contracts. The core remains dependency-free. Native detection is cached; kernel selection occurs at pool construction, not on each checkout. Linux, Windows and macOS use the same portable contracts.
 
-The next release adds portable typed storage: `Slab` for reusable indices,
+Portable typed storage includes: `Slab` for reusable indices,
 `GenerationalSlab` for checked `GenerationKey` values, and
 `GenerationalPool` for fixed-capacity admission. A removed key cannot
 access a later occupant of that slot. These are separate from the native
@@ -86,18 +107,18 @@ access a later occupant of that slot. These are separate from the native
 
 ## 📦 Installation
 
-The `0.4.0` release line requires Rust **1.100.0** or newer and uses the
+The `0.5.0` release line requires Rust **1.100.0** or newer and uses the
 Rust 2024 edition (Cargo resolver 3). All four workspace crates share the
 same version and MSRV. The 0.1 line retains its Rust 1.85 minimum.
 See the [changelog](CHANGELOG.md) for release status and changes.
 
 ```toml
 [dependencies]
-mem-materia = "0.4.0"
+mem-materia = "0.5.0"
 # Optional fixed-layout slab storage:
-# mem-materia = { version = "0.4.0", features = ["native"] }
+# mem-materia = { version = "0.5.0", features = ["native"] }
 # Optional runtime CPU dispatch and lazy aligned pool:
-# mem-materia = { version = "0.4.0", features = ["runtime-dispatch", "aligned-pool"] }
+# mem-materia = { version = "0.5.0", features = ["runtime-dispatch", "aligned-pool"] }
 ```
 
 | Package | Registry | API reference |
@@ -132,7 +153,7 @@ See the architecture and repository CI for the supported feature matrix.
 
 ### Workspace releases
 
-For the prepared 0.4.0 release, run `python3 scripts/release.py --finalize --dry-run` to preview finalization. Publish with `python3 scripts/release.py --finalize --publish` after CI passes.
+The 0.5.0 metadata and changelog are prepared. Preview with `python3 scripts/release.py --publish --dry-run` or publish with `python3 scripts/release.py --publish` after CI passes; do not bump again.
 Keep release notes under `## [Unreleased]` in `CHANGELOG.md` before bumping.
 Without `--publish` the script prepares the files locally for review. With
 `--publish` it requires Cargo registry credentials and authenticated `gh`,

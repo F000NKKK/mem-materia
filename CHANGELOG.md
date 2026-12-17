@@ -5,6 +5,8 @@ packages share a release version.
 
 ## [Unreleased]
 
+## [0.5.0] - Unreleased
+
 ### Added
 
 - Add portable `Slab`, `GenerationalSlab`, `GenerationKey`, and the
@@ -19,7 +21,6 @@ packages share a release version.
   `with_mut`; retain shared and exclusive callback borrows without exposing
   references beyond the shard lock. Callbacks must not re-enter blocking
   pool operations.
-
 - Add native `AtomicTypedPool<T>` for 64-bit atomic targets. Shared leases and
   scoped mutable borrows protect live values without a mutex. Removal reports
   contention while a slot is borrowed; a removal reservation can prevent new
@@ -136,3 +137,4 @@ No memory API or runtime implementation changes compared with 0.1.0.
 [0.1.1]: https://github.com/F000NKKK/mem-materia/releases/tag/v.0.1.1
 [0.1.0]: https://crates.io/crates/mem-materia/0.1.0
 [0.4.0]: https://github.com/F000NKKK/mem-materia/releases/tag/v.0.4.0
+[0.5.0]: https://github.com/F000NKKK/mem-materia/releases/tag/v.0.5.0
