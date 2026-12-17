@@ -114,9 +114,15 @@ impl<T> Slab<T> {
 
     /// Removes a value and makes its index available for reuse.
     pub fn remove(&mut self, index: usize) -> Option<T> {
+        self.remove_if(index, |_| true)
+    }
+
+    #[inline]
+    fn remove_if(&mut self, index: usize, predicate: impl FnOnce(&T) -> bool) -> Option<T> {
         let slot = self.slots.get_mut(index)?;
-        if matches!(slot, Slot::Free(_)) {
-            return None;
+        match slot {
+            Slot::Occupied(value) if predicate(value) => {}
+            _ => return None,
         }
         let Slot::Occupied(value) = core::mem::replace(slot, Slot::Free(self.free)) else {
             unreachable!("occupied slot invariant");
@@ -228,11 +234,9 @@ impl<T> GenerationalSlab<T> {
 
     /// Removes a value if its key is current.
     pub fn remove(&mut self, key: GenerationKey) -> Option<T> {
-        let (generation, _) = self.slots.get(key.index)?;
-        if *generation != key.generation {
-            return None;
-        }
-        self.slots.remove(key.index).map(|(_, value)| value)
+        self.slots
+            .remove_if(key.index, |(generation, _)| *generation == key.generation)
+            .map(|(_, value)| value)
     }
 }
 
