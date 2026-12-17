@@ -44,6 +44,45 @@ fn native_feature_exposes_the_packed_atomic_pool() {
     assert_eq!(pool.remove(current), Some(NonZeroU32::MAX));
 }
 
+#[cfg(all(feature = "native", target_has_atomic = "64"))]
+#[test]
+fn two_atomic_workers_reuse_slots_without_reviving_stale_keys() {
+    use core::num::NonZeroU32;
+    use std::{sync::Barrier, thread};
+
+    use mem_materia::native::AtomicGenerationalPool;
+
+    let pool = AtomicGenerationalPool::try_new(2).unwrap();
+    let start = Barrier::new(2);
+    thread::scope(|scope| {
+        for value in [NonZeroU32::MIN, NonZeroU32::MAX] {
+            let (pool, start) = (&pool, &start);
+            scope.spawn(move || {
+                start.wait();
+                for _ in 0..32 {
+                    let key = (0..256)
+                        .find_map(|_| match pool.try_insert_from(0, value) {
+                            Ok(key) => Some(key),
+                            Err(returned) => {
+                                assert_eq!(returned, value);
+                                thread::yield_now();
+                                None
+                            }
+                        })
+                        .expect("one free slot per worker");
+                    assert_eq!(pool.get(key), Some(value));
+                    assert_eq!(pool.remove(key), Some(value));
+                    assert_eq!(pool.remove(key), None);
+                }
+            });
+        }
+    });
+    let first = pool.try_claim(0, NonZeroU32::MIN).unwrap();
+    let second = pool.try_claim(1, NonZeroU32::MAX).unwrap();
+    assert_eq!(pool.remove(first), Some(NonZeroU32::MIN));
+    assert_eq!(pool.remove(second), Some(NonZeroU32::MAX));
+}
+
 #[cfg(feature = "aligned-pool")]
 #[test]
 fn aligned_pool_feature_exposes_cross_thread_typed_admission() {

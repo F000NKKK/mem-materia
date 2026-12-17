@@ -60,6 +60,15 @@ jobs:
       - run: cargo miri test -p mem-materia-backend-native --features runtime-dispatch --lib pool::dispatch::tests
       - run: cargo miri test -p mem-materia --features native --test pool_ownership
       - run: cargo miri test -p mem-materia --features aligned-pool --test aligned_pool
+      - name: Portable typed slots and consuming drain
+        run: "cargo miri test --locked -p mem-materia-core --lib slab::"
+      - name: Small atomic bitmap regression cases
+        run: >-
+          cargo miri test --locked -p mem-materia-backend-native --lib atomic_slots::
+          -- --skip concurrent_claim_and_remove_preserve_exclusivity
+          --skip concurrent_search_reuses_every_vacancy_across_summary_words
+      - name: Typed pool ownership through the public facade
+        run: cargo miri test --locked -p mem-materia --features aligned-pool --test typed_slots
 
   msrv:
     runs-on: ubuntu-latest
