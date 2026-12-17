@@ -171,9 +171,87 @@ impl<T> GenerationalSlab<T> {
     }
 }
 
+
+/// Bounded generational storage with preallocated slot capacity.
+pub struct GenerationalPool<T> {
+    slab: GenerationalSlab<T>,
+    capacity: usize,
+}
+
+impl<T> GenerationalPool<T> {
+    /// Allocates storage for at most `capacity` simultaneous values.
+    pub fn try_new(capacity: usize) -> Result<Self, crate::PoolError> {
+        let mut slab = GenerationalSlab::new();
+        slab.slots
+            .slots
+            .try_reserve_exact(capacity)
+            .map_err(|_| crate::PoolError::Allocation)?;
+        Ok(Self { slab, capacity })
+    }
+
+    /// Returns the maximum number of simultaneous values.
+    pub fn capacity(&self) -> usize {
+        self.capacity
+    }
+
+    /// Returns the number of live values.
+    pub fn len(&self) -> usize {
+        self.slab.len()
+    }
+
+    /// Returns whether no values are live.
+    pub fn is_empty(&self) -> bool {
+        self.slab.is_empty()
+    }
+
+    /// Inserts without allocating, or returns the input if no key is available.
+    pub fn try_insert(&mut self, value: T) -> Result<GenerationKey, T> {
+        if self.len() == self.capacity {
+            return Err(value);
+        }
+        self.slab.try_insert(value)
+    }
+
+    /// Borrows a live value.
+    pub fn get(&self, key: GenerationKey) -> Option<&T> {
+        self.slab.get(key)
+    }
+
+    /// Mutably borrows a live value.
+    pub fn get_mut(&mut self, key: GenerationKey) -> Option<&mut T> {
+        self.slab.get_mut(key)
+    }
+
+    /// Removes a live value and releases its slot.
+    pub fn remove(&mut self, key: GenerationKey) -> Option<T> {
+        self.slab.remove(key)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bounded_pool_reuses_slots_without_growing() {
+        let mut pool = GenerationalPool::try_new(1).unwrap();
+        let old = pool.try_insert(10).unwrap();
+        assert_eq!(pool.try_insert(20), Err(20));
+        assert_eq!(pool.remove(old), Some(10));
+        let current = pool.try_insert(20).unwrap();
+        assert_eq!(old.index(), current.index());
+        assert_eq!(pool.get(old), None);
+        assert_eq!(pool.get(current), Some(&20));
+        assert_eq!(pool.capacity(), 1);
+        assert_eq!(pool.len(), 1);
+    }
+
+    #[test]
+    fn zero_capacity_pool_rejects_insertions() {
+        let mut pool = GenerationalPool::try_new(0).unwrap();
+        assert_eq!(pool.try_insert(10), Err(10));
+        assert!(pool.is_empty());
+    }
 
     #[test]
     fn slab_reuses_vacancies_without_disturbing_live_values() {
