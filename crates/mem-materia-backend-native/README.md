@@ -85,3 +85,18 @@ divided by all measured pairs), not per-request latency. Allocation,
 prefilling, thread startup, and warmup are excluded. Compare revisions using
 the same Rust toolchain, CPU affinity, and workload, alternating the order
 of the binaries between paired runs.
+
+### Sharded typed-slot throughput
+
+```sh
+cargo run --locked --release -p mem-materia-backend-native --features aligned-pool --example sharded_slots_bench -- 150000 6
+```
+
+The example reports one CSV row per sample. All cases share a 64-slot pool,
+use an identical two-word value, and validate every insert/remove pair. It
+runs one worker on one shard and four workers on one or four shards, then
+compares round-robin routing against stable worker hints on four shards.
+Pool allocation, warmup, and thread creation are outside the timed interval;
+the output includes retries and aggregate pairs per second. It does not
+measure allocation latency or compare interchangeable APIs against the packed
+atomic pool.

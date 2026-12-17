@@ -19,3 +19,7 @@ mem-materia-platform.workspace = true
 
 [package.metadata.docs.rs]
 all-features = true
+
+[[example]]
+name = "sharded_slots_bench"
+required-features = ["aligned-pool"]
