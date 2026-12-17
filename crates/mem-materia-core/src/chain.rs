@@ -3,7 +3,9 @@ use alloc::collections::{TryReserveError, VecDeque};
 use core::fmt;
 
 /// A failed insertion into a bounded byte chain, retaining the segment.
-#[derive(Debug)]
+///
+/// Diagnostics never format the retained owner or its payload. The error
+/// implements `Debug` and `Error` even if the storage owner does not.
 pub enum ChainPushError<B> {
     /// Adding the segment would exceed the visible byte limit.
     ByteLimit(Segment<B>),
@@ -41,7 +43,20 @@ impl<B> fmt::Display for ChainPushError<B> {
     }
 }
 
-impl<B: fmt::Debug> core::error::Error for ChainPushError<B> {
+impl<B> fmt::Debug for ChainPushError<B> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ByteLimit(_) => f.debug_struct("ByteLimit").finish_non_exhaustive(),
+            Self::SegmentLimit(_) => f.debug_struct("SegmentLimit").finish_non_exhaustive(),
+            Self::DescriptorReservation { source, .. } => f
+                .debug_struct("DescriptorReservation")
+                .field("source", source)
+                .finish_non_exhaustive(),
+        }
+    }
+}
+
+impl<B> core::error::Error for ChainPushError<B> {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::DescriptorReservation { source, .. } => Some(source),

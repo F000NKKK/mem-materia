@@ -176,3 +176,52 @@ fn descriptor_reservation_error_preserves_source_and_segment() {
     let segment = error.into_segment();
     assert_eq!(segment.as_ref().as_ptr(), pointer);
 }
+
+#[test]
+fn chain_push_error_supports_non_debug_owners() {
+    use mem_materia_core::{BufferChain, ChainPushError, Segment};
+    use std::error::Error;
+
+    struct Owner(Vec<u8>);
+
+    impl AsRef<[u8]> for Owner {
+        fn as_ref(&self) -> &[u8] {
+            &self.0
+        }
+    }
+
+    let owner = Owner(vec![7, 8]);
+    let pointer = owner.as_ref().as_ptr();
+    let mut chain = BufferChain::new(1, 1);
+    let error = chain.try_push(Segment::new(owner)).unwrap_err();
+    let diagnostic: &dyn Error = &error;
+    assert_eq!(diagnostic.to_string(), "chain byte limit exceeded");
+    assert_eq!(format!("{diagnostic:?}"), "ByteLimit { .. }");
+    assert!(matches!(error, ChainPushError::ByteLimit(_)));
+    assert_eq!(error.into_segment().as_ref().as_ptr(), pointer);
+    assert!(chain.is_empty());
+}
+
+#[test]
+fn chain_push_error_debug_does_not_format_retained_storage() {
+    use mem_materia_core::{BufferChain, Segment};
+
+    struct Owner;
+
+    impl AsRef<[u8]> for Owner {
+        fn as_ref(&self) -> &[u8] {
+            b"private payload"
+        }
+    }
+
+    impl std::fmt::Debug for Owner {
+        fn fmt(&self, _: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            panic!("error diagnostics must not access the owner")
+        }
+    }
+
+    let mut chain = BufferChain::new(64, 0);
+    let error = chain.try_push(Segment::new(Owner)).unwrap_err();
+    assert_eq!(format!("{error:?}"), "SegmentLimit { .. }");
+    assert_eq!(error.into_segment().as_ref(), b"private payload");
+}

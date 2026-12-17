@@ -19,6 +19,8 @@ packages share a release version.
 
 ### Fixed
 
+- Keep chain insertion error diagnostics independent of the storage owner's
+  `Debug` implementation and avoid formatting retained payloads.
 - Reject unrepresentable slab bitmap and lazy pool descriptor layouts as
   `PoolError::InvalidLayout` before any allocation attempt.
 
