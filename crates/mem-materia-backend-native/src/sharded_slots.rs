@@ -178,6 +178,20 @@ impl<T> ShardedGenerationalPool<T> {
             .unwrap_or_else(|error| error.into_inner());
         pool.get(key.key).map(f)
     }
+
+    /// Mutably borrows a current value while holding its shard lock.
+    ///
+    /// The borrow cannot escape the callback. The callback must not call
+    /// blocking pool operations: cross-shard lock cycles can deadlock.
+    pub fn with_mut<R>(&self, key: ShardedKey, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        let mut pool = self
+            .shards
+            .get(key.shard)?
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        pool.get_mut(key.key).map(f)
+    }
 }
 
 #[cfg(test)]
