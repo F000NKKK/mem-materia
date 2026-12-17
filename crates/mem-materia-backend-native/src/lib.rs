@@ -211,7 +211,7 @@ impl<T> ShardedGenerationalPool<T> {
     }
 
     /// Attempts access without waiting for a busy shard.
-    /// The callback must not reenter the same shard.
+    /// The callback must not call blocking pool operations: cross-shard lock cycles can deadlock.
     pub fn try_with<R>(&self, key: ShardedKey, f: impl FnOnce(&T) -> R) -> Result<Option<R>, ShardedKey> {
         let Some(shard) = self.shards.get(key.shard) else {
             return Ok(None);
@@ -225,7 +225,7 @@ impl<T> ShardedGenerationalPool<T> {
     }
 
     /// Attempts exclusive access without waiting for a busy shard.
-    /// The callback must not reenter the same shard.
+    /// The callback must not call blocking pool operations: cross-shard lock cycles can deadlock.
     pub fn try_with_mut<R>(&self, key: ShardedKey, f: impl FnOnce(&mut T) -> R) -> Result<Option<R>, ShardedKey> {
         let Some(shard) = self.shards.get(key.shard) else {
             return Ok(None);
@@ -239,7 +239,7 @@ impl<T> ShardedGenerationalPool<T> {
     }
 
     /// Accesses a current value while holding its shard lock.
-    /// The callback must not reenter the same shard.
+    /// The callback must not call blocking pool operations: cross-shard lock cycles can deadlock.
     pub fn with<R>(&self, key: ShardedKey, f: impl FnOnce(&T) -> R) -> Option<R> {
         let pool = self.shards.get(key.shard)?.0.lock().unwrap_or_else(|error| error.into_inner());
         pool.get(key.key).map(f)
@@ -250,6 +250,23 @@ impl<T> ShardedGenerationalPool<T> {
 #[cfg(all(test, feature = "aligned-pool"))]
 mod sharded_tests {
     use super::*;
+
+    #[test]
+    fn callback_panic_does_not_invalidate_pool() {
+        let pool = ShardedGenerationalPool::try_new(1, 1).unwrap();
+        let key = pool.try_insert(42).unwrap();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            pool.try_with_mut(key, |value| {
+                *value = 43;
+                panic!("callback panic");
+            })
+        }));
+        assert!(result.is_err());
+        assert_eq!(pool.try_remove(key), Ok(Some(43)));
+        let fresh = pool.try_insert(7).unwrap();
+        assert_eq!(pool.try_remove(key), Ok(None));
+        assert_eq!(pool.try_remove(fresh), Ok(Some(7)));
+    }
 
     #[test]
     fn insertion_falls_back_to_other_shards() {
