@@ -201,6 +201,34 @@ impl<T> ShardedGenerationalPool<T> {
         self.shards.get(key.shard)?.0.lock().unwrap_or_else(|error| error.into_inner()).remove(key.key)
     }
 
+    /// Attempts access without waiting for a busy shard.
+    /// The callback must not reenter the same shard.
+    pub fn try_with<R>(&self, key: ShardedKey, f: impl FnOnce(&T) -> R) -> Result<Option<R>, ShardedKey> {
+        let Some(shard) = self.shards.get(key.shard) else {
+            return Ok(None);
+        };
+        let pool = match shard.0.try_lock() {
+            Ok(pool) => pool,
+            Err(std::sync::TryLockError::Poisoned(error)) => error.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return Err(key),
+        };
+        Ok(pool.get(key.key).map(f))
+    }
+
+    /// Attempts exclusive access without waiting for a busy shard.
+    /// The callback must not reenter the same shard.
+    pub fn try_with_mut<R>(&self, key: ShardedKey, f: impl FnOnce(&mut T) -> R) -> Result<Option<R>, ShardedKey> {
+        let Some(shard) = self.shards.get(key.shard) else {
+            return Ok(None);
+        };
+        let mut pool = match shard.0.try_lock() {
+            Ok(pool) => pool,
+            Err(std::sync::TryLockError::Poisoned(error)) => error.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return Err(key),
+        };
+        Ok(pool.get_mut(key.key).map(f))
+    }
+
     /// Accesses a current value while holding its shard lock.
     /// The callback must not reenter the same shard.
     pub fn with<R>(&self, key: ShardedKey, f: impl FnOnce(&T) -> R) -> Option<R> {
@@ -213,6 +241,22 @@ impl<T> ShardedGenerationalPool<T> {
 #[cfg(all(test, feature = "aligned-pool"))]
 mod sharded_tests {
     use super::*;
+
+    #[test]
+    fn nonblocking_access_checks_generation_and_contention() {
+        let pool = ShardedGenerationalPool::try_new(1, 1).unwrap();
+        let key = pool.try_insert(42).unwrap();
+        let guard = pool.shards[0].0.lock().unwrap();
+        assert_eq!(pool.try_with(key, |_| panic!("busy callback")), Err::<Option<()>, _>(key));
+        assert_eq!(pool.try_with_mut(key, |_| panic!("busy callback")), Err::<Option<()>, _>(key));
+        drop(guard);
+        assert_eq!(pool.try_with_mut(key, |value| { *value += 1; *value }), Ok(Some(43)));
+        assert_eq!(pool.try_with(key, |value| *value), Ok(Some(43)));
+        assert_eq!(pool.remove(key), Some(43));
+        let fresh = pool.try_insert(7).unwrap();
+        assert_eq!(pool.try_with_mut(key, |_| panic!("stale callback")), Ok::<Option<()>, _>(None));
+        assert_eq!(pool.try_with(fresh, |value| *value), Ok(Some(7)));
+    }
 
     #[test]
     fn nonblocking_remove_distinguishes_contention_and_stale_keys() {
