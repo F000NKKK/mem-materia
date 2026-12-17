@@ -380,6 +380,11 @@ impl<T> GenerationalPool<T> {
         self.slab.try_insert_reserved(value)
     }
 
+    /// Consumes the pool and yields live values in slot order without allocating.
+    pub fn into_values(self) -> impl Iterator<Item = T> {
+        self.slab.into_values()
+    }
+
     /// Removes all values while retaining the pool's reserved capacity.
     pub fn clear(&mut self) {
         self.slab.clear();

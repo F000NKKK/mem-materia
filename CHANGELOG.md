@@ -12,7 +12,9 @@ packages share a release version.
   typed and atomic nonzero-32-bit payload pools. Select the sharded typed
   pool with `sharded-pool`; it does not pull in `aligned-pool`.
 - Allow generational insertion to return the new slot directly, and consume
-  a slab in index order without allocating or collecting its keys.
+  a slab in index order without allocating or collecting its keys. Bounded
+  and sharded typed pools support the same ownership transfer; the sharded
+  iterator visits live slots in shard order without acquiring locks.
 - Always scan the atomic pool's occupancy bitmap on fallback, even if a
   summary bit changed between the optimistic and fallback passes.
 

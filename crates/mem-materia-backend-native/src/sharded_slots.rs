@@ -48,6 +48,20 @@ impl<T> ShardedGenerationalPool<T> {
         self.shards.len()
     }
 
+    /// Consumes the pool and yields live values in shard order, then slot order.
+    ///
+    /// The iterator owns the storage: it neither allocates nor acquires shard
+    /// locks. Dropping it early also drops the values that were not yielded.
+    pub fn into_values(self) -> impl Iterator<Item = T> {
+        self.shards.into_iter().flat_map(|shard| {
+            shard
+                .0
+                .into_inner()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .into_values()
+        })
+    }
+
     /// Attempts insertion without allocating or waiting for busy shards.
     /// Returns the input if all shards are full or contended.
     pub fn try_insert(&self, value: T) -> Result<ShardedKey, T> {
@@ -205,6 +219,32 @@ mod sharded_tests {
         let fresh = pool.try_insert(7).unwrap();
         assert_eq!(pool.try_remove(key), Ok(None));
         assert_eq!(pool.try_remove(fresh), Ok(Some(7)));
+    }
+
+    #[test]
+    fn consuming_pool_drains_poisoned_shards_in_slot_order() {
+        let pool = ShardedGenerationalPool::try_new(4, 2).unwrap();
+        let first = pool.try_insert_from(0, 10).unwrap();
+        let old_second = pool.try_insert_from(0, 20).unwrap();
+        assert_eq!(pool.remove(old_second), Some(20));
+        let third = pool.try_insert_from(1, 30).unwrap();
+        let second = pool.try_insert_from(0, 22).unwrap();
+        assert_eq!(pool.try_remove(old_second), Ok(None));
+        let poisoned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            pool.try_with_mut(second, |value| {
+                *value = 23;
+                panic!("worker interrupted while holding shard lock");
+            })
+        }));
+        assert!(poisoned.is_err());
+        assert_eq!(pool.with(first, |value| *value), Some(10));
+        assert_eq!(pool.with(third, |value| *value), Some(30));
+
+        let mut values = pool.into_values();
+        assert_eq!(values.next(), Some(10));
+        assert_eq!(values.next(), Some(23));
+        assert_eq!(values.next(), Some(30));
+        assert_eq!(values.next(), None);
     }
 
     #[test]

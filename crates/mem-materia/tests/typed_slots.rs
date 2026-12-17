@@ -22,7 +22,8 @@ fn portable_facade_provides_the_canonical_slot_types() {
     assert_eq!(fixed.remove(old), Some(7));
     let current = fixed.try_insert(9).unwrap();
     assert_eq!(fixed.get(old), None);
-    assert_eq!(fixed.remove(current), Some(9));
+    assert!(fixed.contains(current));
+    assert_eq!(fixed.into_values().collect::<Vec<_>>(), [9]);
 }
 
 #[cfg(all(feature = "native", target_has_atomic = "64"))]
@@ -98,4 +99,74 @@ fn sharded_pool_feature_exposes_cross_thread_typed_admission() {
     assert_eq!(pool.try_remove(old), Ok(None));
     assert_eq!(pool.remove(current), Some(["one", "two"]));
     assert_eq!(pool.remove(other), Some(["three", "four"]));
+}
+
+#[cfg(feature = "sharded-pool")]
+#[test]
+fn consuming_typed_pool_moves_non_sync_values_and_drops_unread_entries() {
+    use std::{
+        cell::Cell,
+        sync::atomic::{AtomicUsize, Ordering},
+        thread,
+    };
+
+    use mem_materia::native::ShardedGenerationalPool;
+
+    #[derive(Debug)]
+    struct Owned<'a> {
+        value: Box<Cell<usize>>,
+        dropped: &'a AtomicUsize,
+    }
+
+    impl Drop for Owned<'_> {
+        fn drop(&mut self) {
+            self.dropped.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    let drops = [
+        AtomicUsize::new(0),
+        AtomicUsize::new(0),
+        AtomicUsize::new(0),
+    ];
+    let pool = ShardedGenerationalPool::try_new(3, 3).unwrap();
+    let value = Box::new(Cell::new(0));
+    let address = std::ptr::from_ref(value.as_ref());
+    pool.try_insert_from(
+        0,
+        Owned {
+            value,
+            dropped: &drops[0],
+        },
+    )
+    .unwrap();
+    thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                for (index, dropped) in drops.iter().enumerate().skip(1) {
+                    pool.try_insert_from(
+                        index,
+                        Owned {
+                            value: Box::new(Cell::new(index)),
+                            dropped,
+                        },
+                    )
+                    .unwrap();
+                }
+            })
+            .join()
+            .unwrap();
+    });
+
+    let mut values = pool.into_values();
+    let first = values.next().unwrap();
+    assert_eq!(std::ptr::from_ref(first.value.as_ref()), address);
+    assert_eq!(first.value.get(), 0);
+    drop(values);
+    assert_eq!(
+        drops.each_ref().map(|n| n.load(Ordering::Relaxed)),
+        [0, 1, 1]
+    );
+    drop(first);
+    assert_eq!(drops.map(|n| n.load(Ordering::Relaxed)), [1, 1, 1]);
 }
