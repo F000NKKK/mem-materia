@@ -119,3 +119,66 @@ mod tests {
         }
     }
 }
+
+
+/// A key scoped to one sharded pool.
+#[cfg(feature = "aligned-pool")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ShardedKey {
+    shard: usize,
+    key: mem_materia_core::GenerationKey,
+}
+
+/// Fixed-capacity typed pool with independent shard locks.
+#[cfg(feature = "aligned-pool")]
+pub struct ShardedGenerationalPool<T> {
+    shards: alloc::vec::Vec<std::sync::Mutex<mem_materia_core::GenerationalPool<T>>>,
+    cursor: core::sync::atomic::AtomicUsize,
+}
+
+#[cfg(feature = "aligned-pool")]
+impl<T> ShardedGenerationalPool<T> {
+    /// Preallocates all slots, distributing capacity evenly among shards.
+    pub fn try_new(capacity: usize, shards: usize) -> Result<Self, mem_materia_core::PoolError> {
+        let count = shards.max(1).min(capacity.max(1));
+        let mut storage = alloc::vec::Vec::new();
+        storage.try_reserve_exact(count).map_err(|_| mem_materia_core::PoolError::Allocation)?;
+        for index in 0..count {
+            let size = capacity / count + usize::from(index < capacity % count);
+            storage.push(std::sync::Mutex::new(mem_materia_core::GenerationalPool::try_new(size)?));
+        }
+        Ok(Self { shards: storage, cursor: core::sync::atomic::AtomicUsize::new(0) })
+    }
+
+    /// Attempts insertion without allocating or waiting for busy shards.
+    /// Returns the input if all shards are full or contended.
+    pub fn try_insert(&self, mut value: T) -> Result<ShardedKey, T> {
+        let count = self.shards.len();
+        let start = self.cursor.fetch_add(1, core::sync::atomic::Ordering::Relaxed) % count;
+        for offset in 0..count {
+            let shard = start.wrapping_add(offset) % count;
+            let mut pool = match self.shards[shard].try_lock() {
+                Ok(pool) => pool,
+                Err(std::sync::TryLockError::Poisoned(error)) => error.into_inner(),
+                Err(std::sync::TryLockError::WouldBlock) => continue,
+            };
+            match pool.try_insert(value) {
+                Ok(key) => return Ok(ShardedKey { shard, key }),
+                Err(returned) => value = returned,
+            }
+        }
+        Err(value)
+    }
+
+    /// Removes a current key, waiting only for its own shard.
+    pub fn remove(&self, key: ShardedKey) -> Option<T> {
+        self.shards.get(key.shard)?.lock().unwrap_or_else(|error| error.into_inner()).remove(key.key)
+    }
+
+    /// Accesses a current value while holding its shard lock.
+    /// The callback must not reenter the same shard.
+    pub fn with<R>(&self, key: ShardedKey, f: impl FnOnce(&T) -> R) -> Option<R> {
+        let pool = self.shards.get(key.shard)?.lock().unwrap_or_else(|error| error.into_inner());
+        pool.get(key.key).map(f)
+    }
+}
