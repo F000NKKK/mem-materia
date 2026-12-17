@@ -55,21 +55,7 @@ impl<T> Slab<T> {
 
     /// Inserts a value, reusing a vacant slot when available.
     pub fn insert(&mut self, value: T) -> usize {
-        let index = if self.free != usize::MAX {
-            let index = self.free;
-            let Slot::Free(next) = &self.slots[index] else {
-                unreachable!("free list invariant");
-            };
-            self.free = *next;
-            self.slots[index] = Slot::Occupied(value);
-            index
-        } else {
-            let index = self.slots.len();
-            self.slots.push(Slot::Occupied(value));
-            index
-        };
-        self.len += 1;
-        index
+        self.insert_entry(value).0
     }
 
     /// Removes all values while retaining allocated storage.
@@ -109,13 +95,41 @@ impl<T> Slab<T> {
 
     /// Inserts without panicking on allocation failure, returning the input on failure.
     pub fn try_insert(&mut self, value: T) -> Result<usize, T> {
+        self.try_insert_entry(value).map(|(index, _)| index)
+    }
+
+    #[inline]
+    fn try_insert_entry(&mut self, value: T) -> Result<(usize, &mut T), T> {
         if self.free == usize::MAX
             && self.slots.len() == self.slots.capacity()
             && self.slots.try_reserve(1).is_err()
         {
             return Err(value);
         }
-        Ok(self.insert(value))
+        Ok(self.insert_entry(value))
+    }
+
+    #[inline]
+    fn insert_entry(&mut self, value: T) -> (usize, &mut T) {
+        let (index, slot) = if self.free != usize::MAX {
+            let index = self.free;
+            let slot = &mut self.slots[index];
+            let Slot::Free(next) = *slot else {
+                unreachable!("free list invariant");
+            };
+            self.free = next;
+            *slot = Slot::Occupied(value);
+            (index, slot)
+        } else {
+            let index = self.slots.len();
+            self.slots.push(Slot::Occupied(value));
+            (index, self.slots.last_mut().expect("just pushed"))
+        };
+        self.len += 1;
+        let Slot::Occupied(value) = slot else {
+            unreachable!("newly occupied slot");
+        };
+        (index, value)
     }
 
     /// Returns whether an index currently holds a value.
@@ -168,6 +182,12 @@ pub struct GenerationKey {
 }
 
 impl GenerationKey {
+    /// A marker that never identifies a live insertion.
+    pub const INVALID: Self = Self {
+        index: usize::MAX,
+        generation: u64::MAX,
+    };
+
     /// Returns the slot index.
     pub const fn index(self) -> usize {
         self.index
@@ -234,6 +254,33 @@ impl<T> GenerationalSlab<T> {
             .map_err(|(_, value)| value)?;
         self.next_generation = next;
         Ok(GenerationKey { index, generation })
+    }
+
+    /// Inserts a value and borrows the new slot without another lookup.
+    #[inline]
+    pub fn try_insert_entry(&mut self, value: T) -> Result<(GenerationKey, &mut T), T> {
+        let generation = self.next_generation;
+        let Some(next) = generation.checked_add(1) else {
+            return Err(value);
+        };
+        let (index, (_, entry)) = self
+            .slots
+            .try_insert_entry((generation, value))
+            .map_err(|(_, value)| value)?;
+        self.next_generation = next;
+        Ok((GenerationKey { index, generation }, entry))
+    }
+
+    /// Consumes the slab, yielding live values in index order without allocating.
+    pub fn into_values(self) -> impl Iterator<Item = T> {
+        self.slots
+            .slots
+            .into_iter()
+            .filter_map(|slot| match slot {
+                Slot::Occupied((_, value)) => Some(value),
+                Slot::Free(_) => None,
+            })
+            .take(self.slots.len)
     }
 
     /// Inserts without allocating or wrapping the generation counter.
@@ -585,5 +632,36 @@ mod tests {
             assert_eq!(slab.get(key), None);
         }
         assert_eq!(slab.slots.slots.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod entry_integration_tests {
+    use super::*;
+
+    #[test]
+    fn reused_entry_returns_mutable_value_and_drain_skips_holes() {
+        let mut slab = GenerationalSlab::new();
+        let (removed, _) = slab.try_insert_entry(0).unwrap();
+        let (retained, _) = slab.try_insert_entry(1).unwrap();
+        let (hole, _) = slab.try_insert_entry(2).unwrap();
+        assert_eq!(slab.remove(hole), Some(2));
+        assert_eq!(slab.remove(removed), Some(0));
+        let (reused, value) = slab.try_insert_entry(3).unwrap();
+        *value = 4;
+        assert_eq!(removed.index(), reused.index());
+        assert_ne!(removed, reused);
+        assert!(slab.get(removed).is_none());
+        assert!(slab.get(GenerationKey::INVALID).is_none());
+        assert_eq!(slab.get(retained), Some(&1));
+        assert_eq!(slab.into_values().collect::<Vec<_>>(), [4, 1]);
+    }
+
+    #[test]
+    fn exhausted_entry_returns_value_without_publishing_a_slot() {
+        let mut slab = GenerationalSlab::new();
+        slab.next_generation = u64::MAX;
+        assert_eq!(slab.try_insert_entry(7), Err(7));
+        assert!(slab.is_empty());
     }
 }

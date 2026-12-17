@@ -10,6 +10,8 @@ packages share a release version.
 - Add portable `Slab`, `GenerationalSlab`, `GenerationKey`, and the
   fixed-capacity `GenerationalPool`. Native storage also exposes sharded
   typed and atomic nonzero-32-bit payload pools.
+- Allow generational insertion to return the new slot directly, and consume
+  a slab in index order without allocating or collecting its keys.
 
 ## [0.4.0] - 2026-12-17
 
