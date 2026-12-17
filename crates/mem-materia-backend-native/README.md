@@ -29,13 +29,13 @@ Native storage implementation backed by Rust's global allocator. Provides explic
 
 ## 📦 Installation
 
-Version 0.3.0 requires Rust 1.100.0 or newer (edition 2024).
+Version 0.4.0 requires Rust 1.100.0 or newer (edition 2024).
 
 ```toml
 [dependencies]
-mem-materia-backend-native = "0.3.0"
+mem-materia-backend-native = "0.4.0"
 # Optional features:
-# mem-materia-backend-native = { version = "0.3.0", features = ["runtime-dispatch", "aligned-pool"] }
+# mem-materia-backend-native = { version = "0.4.0", features = ["runtime-dispatch", "aligned-pool"] }
 ```
 
 ## 🎓 Quick Start
@@ -50,6 +50,8 @@ lease.as_mut()[0] = 42;
 assert_eq!(lease.as_ref()[0], 42);
 drop(lease);
 ```
+
+With `runtime-dispatch` enabled, `hardware::NativeCapabilities` implements the canonical Cap Potentia provider contract. The cached CPU snapshot is shared across pools; callers may disable capabilities but cannot enable unsupported instructions.
 
 ## 📜 Contract Notes
 

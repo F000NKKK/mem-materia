@@ -32,11 +32,11 @@ Dependency-free memory primitives for Rust using `no_std + alloc`. This crate is
 
 ## 📦 Installation
 
-Version 0.3.0 requires Rust 1.100.0 or newer (edition 2024).
+Version 0.4.0 requires Rust 1.100.0 or newer (edition 2024).
 
 ```toml
 [dependencies]
-mem-materia-core = "0.3.0"
+mem-materia-core = "0.4.0"
 ```
 
 ## 🎓 Quick Start

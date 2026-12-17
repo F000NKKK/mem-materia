@@ -18,7 +18,7 @@
 
 ## 📖 Overview
 
-Application-facing facade for Mem Materia. Reexports the portable core and platform contracts and exposes native storage only when requested. No networking or async runtime dependency.
+Application-facing facade for Mem Materia. Reexports the portable core and platform contracts and exposes native storage only when requested. No networking or async runtime dependency. Platform hardware contracts use Cap Potentia; the core remains dependency-free.
 
 ## 🌟 Key Features
 
@@ -30,14 +30,14 @@ Application-facing facade for Mem Materia. Reexports the portable core and platf
 
 ## 📦 Installation
 
-Version 0.3.0 requires Rust 1.100.0 or newer (edition 2024).
+Version 0.4.0 requires Rust 1.100.0 or newer (edition 2024).
 
 ```toml
 [dependencies]
-mem-materia = "0.3.0"
+mem-materia = "0.4.0"
 # Optional storage policies:
-# mem-materia = { version = "0.3.0", features = ["native"] }
-# mem-materia = { version = "0.3.0", features = ["runtime-dispatch", "aligned-pool"] }
+# mem-materia = { version = "0.4.0", features = ["native"] }
+# mem-materia = { version = "0.4.0", features = ["runtime-dispatch", "aligned-pool"] }
 ```
 
 ## 🎓 Quick Start

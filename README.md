@@ -37,7 +37,7 @@ without losing the rejected segment.
 | Crate | Responsibility |
 | --- | --- |
 | mem-materia-core | Buffer ranges, ownership, segmented sequences and cursors |
-| mem-materia-platform | Initialized aligned storage provider contract |
+| mem-materia-platform | Initialized aligned storage and Cap Potentia capability contracts |
 | mem-materia-backend-native | Aligned storage, bounded slab pools and optional CPU dispatch |
 | mem-materia | Facade; native heap is opt-in |
 
@@ -66,20 +66,24 @@ assert_eq!(input.chunks().next(), Some(b"second".as_slice()));
 Use `input.discard_prefix(n)` when consumed bytes are no longer needed.
 Unlike `take_prefix`, it does not create a second owner for a partial segment.
 
+## Hardware capabilities
+
+The platform crate uses [Cap Potentia 0.1.0](https://crates.io/crates/cap-potentia) for typed CPU capability sets and provider contracts. The core remains dependency-free. Native detection is cached; kernel selection occurs at pool construction, not on each checkout. Linux, Windows and macOS use the same portable contracts.
+
 ## 📦 Installation
 
-The `0.3.0` release line requires Rust **1.100.0** or newer and uses the
+The `0.4.0` release line requires Rust **1.100.0** or newer and uses the
 Rust 2024 edition (Cargo resolver 3). All four workspace crates share the
 same version and MSRV. The 0.1 line retains its Rust 1.85 minimum.
 See the [changelog](CHANGELOG.md) for release status and changes.
 
 ```toml
 [dependencies]
-mem-materia = "0.3.0"
+mem-materia = "0.4.0"
 # Optional fixed-layout slab storage:
-# mem-materia = { version = "0.3.0", features = ["native"] }
+# mem-materia = { version = "0.4.0", features = ["native"] }
 # Optional runtime CPU dispatch and lazy aligned pool:
-# mem-materia = { version = "0.3.0", features = ["runtime-dispatch", "aligned-pool"] }
+# mem-materia = { version = "0.4.0", features = ["runtime-dispatch", "aligned-pool"] }
 ```
 
 | Package | Registry | API reference |
@@ -94,8 +98,8 @@ mem-materia = "0.3.0"
 ```text
 Facade (mem-materia)
   ├─ Core: ranges, ownership, chains and cursors
-  └─ Platform: storage contracts
-       └─ Native heap backend
+  ├─ Platform: storage and hardware contracts → Cap Potentia
+  └─ Native backend (optional) → Core + Platform
 ```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for invariants and performance gates.
@@ -114,7 +118,7 @@ See the architecture and repository CI for the supported feature matrix.
 
 ### Workspace releases
 
-Run `python3 scripts/release.py --bump minor --dry-run` to preview a release.
+For the prepared 0.4.0 release, run `python3 scripts/release.py --finalize --dry-run` to preview finalization. Publish with `python3 scripts/release.py --finalize --publish` after CI passes.
 Keep release notes under `## [Unreleased]` in `CHANGELOG.md` before bumping.
 Without `--publish` the script prepares the files locally for review. With
 `--publish` it requires Cargo registry credentials and authenticated `gh`,

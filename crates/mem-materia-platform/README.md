@@ -28,11 +28,11 @@ Portable `no_std` contracts for initialized aligned storage and memory-relevant 
 
 ## 📦 Installation
 
-Version 0.3.0 requires Rust 1.100.0 or newer (edition 2024).
+Version 0.4.0 requires Rust 1.100.0 or newer (edition 2024).
 
 ```toml
 [dependencies]
-mem-materia-platform = "0.3.0"
+mem-materia-platform = "0.4.0"
 ```
 
 ## 🎓 Quick Start
@@ -41,9 +41,11 @@ mem-materia-platform = "0.3.0"
 use mem_materia_platform::{Capability, CapabilityProvider};
 
 fn supports_bmi2(provider: &impl CapabilityProvider<Set = Capability>) -> bool {
-    provider.capabilities().contains(Capability::BMI2)
+    provider.supports(Capability::BMI2)
 }
 ```
+
+The provider trait is shared with [Cap Potentia](https://docs.rs/cap-potentia). Use `provider.require(Capability::BMI2)` for typed diagnostics, `Capability::empty()` for an empty set and `difference()` to remove flags.
 
 ## 📜 Contract Notes
 

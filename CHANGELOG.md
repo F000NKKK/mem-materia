@@ -5,7 +5,24 @@ packages share a release version.
 
 ## [Unreleased]
 
-- Begin migration of hardware capability sets and providers to Cap Potentia 0.1.0; retain native CPU detection and ordered kernel selection.
+## [0.4.0] - Unreleased
+
+### Changed
+
+- Replace the local hardware capability engine with Cap Potentia 0.1.0.
+  Materia retains its memory-specific flags, cached native CPU detection
+  and ordered kernel selection. Core remains dependency-free.
+- Use the canonical provider trait with associated `Set`, typed missing
+  capability diagnostics and named flag metadata.
+- Replace `Capability::NONE` with `Capability::empty()` and `without`
+  with `difference`; no legacy aliases are provided.
+- Synchronize all four workspace packages to 0.4.0; retain Rust 1.100.0.
+
+### Testing
+
+- Extend public capability contract tests and dependency boundary checks.
+- Extend CI with no-default-feature tests and documentation builds.
+- Keep the existing memory ownership, cursor and pool algorithms unchanged.
 
 ## [0.3.0] - 2026-12-17
 
@@ -90,3 +107,4 @@ No memory API or runtime implementation changes compared with 0.1.0.
 [0.2.0]: https://github.com/F000NKKK/mem-materia/releases/tag/v.0.2.0
 [0.1.1]: https://github.com/F000NKKK/mem-materia/releases/tag/v.0.1.1
 [0.1.0]: https://crates.io/crates/mem-materia/0.1.0
+[0.4.0]: https://github.com/F000NKKK/mem-materia/compare/v.0.3.0...HEAD
