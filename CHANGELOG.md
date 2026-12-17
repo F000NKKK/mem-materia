@@ -20,6 +20,12 @@ packages share a release version.
   references beyond the shard lock. Callbacks must not re-enter blocking
   pool operations.
 
+### Testing
+
+- Verify blocking and nonblocking mutable callbacks preserve generation
+  checks, reject contended access without invoking callbacks, and recover
+  poisoned shards after callback panics.
+
 ## [0.4.0] - 2026-12-17
 
 ### Changed
