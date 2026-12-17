@@ -71,8 +71,14 @@ impl<T> Slab<T> {
     ///
     /// If a value's destructor panics, the remaining entries stay valid.
     pub fn clear(&mut self) {
+        if self.len == 0 {
+            return;
+        }
         for index in 0..self.slots.len() {
             drop(self.remove(index));
+            if self.len == 0 {
+                break;
+            }
         }
     }
 
@@ -86,7 +92,10 @@ impl<T> Slab<T> {
 
     /// Inserts without panicking on allocation failure, returning the input on failure.
     pub fn try_insert(&mut self, value: T) -> Result<usize, T> {
-        if self.free == usize::MAX && self.slots.try_reserve(1).is_err() {
+        if self.free == usize::MAX
+            && self.slots.len() == self.slots.capacity()
+            && self.slots.try_reserve(1).is_err()
+        {
             return Err(value);
         }
         Ok(self.insert(value))
