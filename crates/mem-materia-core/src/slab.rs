@@ -38,6 +38,11 @@ impl<T> Slab<T> {
             .map_err(|_| crate::PoolError::Allocation)
     }
 
+    /// Returns the number of values that fit without further allocation.
+    pub fn capacity(&self) -> usize {
+        self.slots.capacity()
+    }
+
     /// Returns the number of occupied slots.
     pub fn len(&self) -> usize {
         self.len
@@ -192,6 +197,11 @@ impl<T> GenerationalSlab<T> {
     /// Reserves space for at least `additional` more simultaneous values.
     pub fn try_reserve(&mut self, additional: usize) -> Result<(), crate::PoolError> {
         self.slots.try_reserve(additional)
+    }
+
+    /// Returns the number of values that fit without further allocation.
+    pub fn capacity(&self) -> usize {
+        self.slots.capacity()
     }
 
     /// Returns the number of occupied slots.
