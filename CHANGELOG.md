@@ -5,7 +5,7 @@ packages share a release version.
 
 ## [Unreleased]
 
-## [0.4.0] - Unreleased
+## [0.4.0] - 2026-12-17
 
 ### Changed
 
@@ -107,4 +107,4 @@ No memory API or runtime implementation changes compared with 0.1.0.
 [0.2.0]: https://github.com/F000NKKK/mem-materia/releases/tag/v.0.2.0
 [0.1.1]: https://github.com/F000NKKK/mem-materia/releases/tag/v.0.1.1
 [0.1.0]: https://crates.io/crates/mem-materia/0.1.0
-[0.4.0]: https://github.com/F000NKKK/mem-materia/compare/v.0.3.0...HEAD
+[0.4.0]: https://github.com/F000NKKK/mem-materia/releases/tag/v.0.4.0
