@@ -415,6 +415,74 @@ impl<T> GenerationalPool<T> {
 mod tests {
     use super::*;
 
+    extern crate std;
+
+    #[derive(Debug)]
+    struct DropProbe<'a> {
+        id: usize,
+        drops: &'a [core::cell::Cell<u8>],
+        panic: bool,
+    }
+
+    impl Drop for DropProbe<'_> {
+        fn drop(&mut self) {
+            let count = &self.drops[self.id];
+            count.set(count.get() + 1);
+            assert!(!self.panic, "intentional destructor panic");
+        }
+    }
+
+    #[test]
+    fn interrupted_clear_leaves_live_keys_and_reserved_storage_valid() {
+        let drops = core::array::from_fn::<_, 4, _>(|_| core::cell::Cell::new(0));
+        let probe = |id, panic| DropProbe {
+            id,
+            drops: &drops,
+            panic,
+        };
+        let mut pool = GenerationalPool::try_new(3).unwrap();
+        let cleared = pool.try_insert(probe(0, false)).unwrap();
+        let panicked = pool.try_insert(probe(1, true)).unwrap();
+        let retained = pool.try_insert(probe(2, false)).unwrap();
+
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pool.clear()));
+        assert!(result.is_err());
+        assert_eq!(pool.capacity(), 3);
+        assert_eq!(pool.len(), 1);
+        assert!(!pool.contains(cleared));
+        assert!(!pool.contains(panicked));
+        assert_eq!(pool.get(retained).map(|probe| probe.id), Some(2));
+
+        let replacement = pool.try_insert(probe(3, false)).unwrap();
+        assert_eq!(replacement.index(), panicked.index());
+        assert_ne!(replacement, panicked);
+        assert!(pool.remove(panicked).is_none());
+        pool.clear();
+        assert!(pool.is_empty());
+        assert_eq!(drops.each_ref().map(|count| count.get()), [1, 1, 1, 1]);
+    }
+
+    #[test]
+    fn partially_consumed_slab_drops_each_remaining_value_once() {
+        let drops = core::array::from_fn::<_, 4, _>(|_| core::cell::Cell::new(0));
+        let probe = |id| DropProbe {
+            id,
+            drops: &drops,
+            panic: false,
+        };
+        let mut slab = GenerationalSlab::new();
+        let ids = [0, 1, 2, 3].map(|id| slab.try_insert(probe(id)).unwrap());
+        drop(slab.remove(ids[1]).unwrap());
+
+        let mut values = slab.into_values();
+        let extracted = values.next().unwrap();
+        assert_eq!(extracted.id, 0);
+        drop(values);
+        assert_eq!(drops.each_ref().map(|count| count.get()), [0, 1, 1, 1]);
+        drop(extracted);
+        assert_eq!(drops.each_ref().map(|count| count.get()), [1, 1, 1, 1]);
+    }
+
     #[test]
     fn bounded_pool_churn_preserves_capacity_and_rejects_stale_keys() {
         let mut pool = GenerationalPool::try_new(257).unwrap();
