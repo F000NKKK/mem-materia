@@ -591,8 +591,14 @@ impl AtomicGenerationalPool {
         slot.compare_exchange(old, old & 0xffff_ffff_0000_0000, Ordering::AcqRel, Ordering::Relaxed).ok()?;
         if key.generation != u32::MAX {
             let word = key.index / 64;
-            self.occupied[word].fetch_and(!(1u64 << (key.index % 64)), Ordering::AcqRel);
-            self.full_words[word / 64].fetch_and(!(1u64 << (word % 64)), Ordering::Release);
+            let previous = self.occupied[word].fetch_and(
+                !(1u64 << (key.index % 64)),
+                Ordering::AcqRel,
+            );
+            // Only a full-to-nonfull transition needs to invalidate the summary.
+            if previous == u64::MAX {
+                self.full_words[word / 64].fetch_and(!(1u64 << (word % 64)), Ordering::Release);
+            }
         }
         Some(value)
     }
@@ -629,6 +635,23 @@ mod atomic_slot_tests {
         let word = pool.slots[0].load(core::sync::atomic::Ordering::Relaxed);
         assert_eq!(word >> 32, 80_000);
         assert_eq!(word as u32, 0);
+    }
+
+    #[test]
+    fn summary_tracks_full_to_nonfull_transition() {
+        use core::sync::atomic::Ordering;
+        let pool = AtomicGenerationalPool::try_new(65).unwrap();
+        let value = NonZeroU32::new(1).unwrap();
+        let first = pool.try_claim(0, value).unwrap();
+        for index in 1..64 {
+            pool.try_claim(index, value).unwrap();
+        }
+        let tail = pool.try_claim(64, value).unwrap();
+        assert_eq!(pool.full_words[0].load(Ordering::Relaxed), 3);
+        assert_eq!(pool.remove(first), Some(value));
+        assert_eq!(pool.full_words[0].load(Ordering::Relaxed), 2);
+        assert_eq!(pool.remove(tail), Some(value));
+        assert_eq!(pool.full_words[0].load(Ordering::Relaxed), 0);
     }
 
     #[test]
