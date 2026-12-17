@@ -24,7 +24,7 @@ packages share a release version.
 
 - Verify blocking and nonblocking mutable callbacks preserve generation
   checks, reject contended access without invoking callbacks, and recover
-  poisoned shards after callback panics.
+  poisoned shards after shared or mutable callback panics.
 
 ## [0.4.0] - 2026-12-17
 
