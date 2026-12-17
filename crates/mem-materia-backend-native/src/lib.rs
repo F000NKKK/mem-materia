@@ -158,7 +158,11 @@ impl<T> ShardedGenerationalPool<T> {
     /// Returns the input if all shards are full or contended.
     pub fn try_insert(&self, value: T) -> Result<ShardedKey, T> {
         let count = self.shards.len();
-        let start = self.cursor.fetch_add(1, core::sync::atomic::Ordering::Relaxed) % count;
+        let start = if count == 1 {
+            0
+        } else {
+            self.cursor.fetch_add(1, core::sync::atomic::Ordering::Relaxed)
+        };
         self.try_insert_from(start, value)
     }
 
@@ -166,7 +170,7 @@ impl<T> ShardedGenerationalPool<T> {
     /// Stable worker hints avoid contention on the shared round-robin cursor.
     pub fn try_insert_from(&self, hint: usize, mut value: T) -> Result<ShardedKey, T> {
         let count = self.shards.len();
-        let start = hint % count;
+        let start = if hint < count { hint } else { hint % count };
         for shard in (start..count).chain(0..start) {
             let mut pool = match self.shards[shard].0.try_lock() {
                 Ok(pool) => pool,
