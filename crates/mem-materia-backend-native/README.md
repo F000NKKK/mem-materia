@@ -67,3 +67,21 @@ Slab capacity is reserved at construction; exhaustion returns a typed error inst
 ## 📄 License
 
 Licensed under the [Mozilla Public License 2.0](https://github.com/F000NKKK/mem-materia/blob/master/LICENSE).
+
+### Atomic slot bitmap benchmark (development)
+
+On a target with 64-bit atomics:
+
+```sh
+cargo run --locked --release -p mem-materia-backend-native --example atomic_bitmap_bench -- 150000 6
+```
+
+The example reports CSV samples for one and four workers. Each worker churns
+one index in its own 64-slot word, warming up before measurement. Partial
+words hold only the measured slot; full words have 63 retained slots and
+transition from full to nonfull on every removal. Reported `ns_per_pair`
+is the inverse of aggregate throughput (the slowest worker's elapsed time
+divided by all measured pairs), not per-request latency. Allocation,
+prefilling, thread startup, and warmup are excluded. Compare revisions using
+the same Rust toolchain, CPU affinity, and workload, alternating the order
+of the binaries between paired runs.
