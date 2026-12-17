@@ -23,6 +23,12 @@ pub use aligned_pool::{AlignedLease, AlignedPool};
 mod atomic_slots;
 #[cfg(target_has_atomic = "64")]
 pub use atomic_slots::{AtomicGenerationalPool, AtomicSlotKey};
+#[cfg(target_has_atomic = "64")]
+mod atomic_typed;
+#[cfg(target_has_atomic = "64")]
+pub use atomic_typed::{
+    AtomicReadLease, AtomicRemoveReservation, AtomicTypedKey, AtomicTypedPool, SlotBusy,
+};
 
 #[cfg(feature = "sharded-pool")]
 mod sharded_slots;

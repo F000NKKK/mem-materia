@@ -170,3 +170,32 @@ fn consuming_typed_pool_moves_non_sync_values_and_drops_unread_entries() {
     drop(first);
     assert_eq!(drops.map(|n| n.load(Ordering::Relaxed)), [1, 1, 1]);
 }
+
+#[cfg(all(feature = "native", target_has_atomic = "64"))]
+#[test]
+fn native_atomic_typed_pool_preserves_ownership_across_borrowing_and_removal() {
+    use mem_materia::native::{AtomicTypedPool, SlotBusy};
+
+    let pool = AtomicTypedPool::try_new(1).unwrap();
+    let mut source = String::with_capacity(16);
+    source.push_str("old");
+    let address = source.as_ptr();
+    let key = pool.try_insert_from(0, source).unwrap();
+    let read = pool.try_read(key).unwrap().unwrap();
+    let removal = pool.try_reserve_removal(key).unwrap().unwrap();
+    assert!(matches!(pool.try_read(key), Err(SlotBusy)));
+    assert_eq!(read.as_ptr(), address);
+    assert_eq!(
+        pool.try_with_mut(key, |_| unreachable!()),
+        Err::<Option<()>, _>(SlotBusy)
+    );
+    drop(removal);
+    drop(read);
+    assert_eq!(pool.try_with_mut(key, |s| s.push('!')), Ok(Some(())));
+    let owned = pool.try_remove(key).unwrap().unwrap();
+    assert_eq!(owned, "old!");
+    assert_eq!(owned.as_ptr(), address);
+    let next = pool.try_insert_from(0, owned).unwrap();
+    assert_ne!(next, key);
+    assert!(pool.try_read(key).unwrap().is_none());
+}

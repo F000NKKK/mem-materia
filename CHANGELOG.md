@@ -20,11 +20,18 @@ packages share a release version.
   references beyond the shard lock. Callbacks must not re-enter blocking
   pool operations.
 
+- Add native `AtomicTypedPool<T>` for 64-bit atomic targets. Shared leases and
+  scoped mutable borrows protect live values without a mutex. Removal reports
+  contention while a slot is borrowed; a removal reservation can prevent new
+  readers from entering while existing leases drain.
+
 ### Testing
 
 - Verify blocking and nonblocking mutable callbacks preserve generation
   checks, reject contended access without invoking callbacks, and recover
   poisoned shards after shared or mutable callback panics.
+- Check atomic typed borrowing, reservation, panic recovery and slot reuse
+  in Miri across multiple thread schedules.
 
 ## [0.4.0] - 2026-12-17
 
