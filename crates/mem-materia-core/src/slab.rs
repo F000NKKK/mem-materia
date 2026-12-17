@@ -99,6 +99,14 @@ impl<T> Slab<T> {
             .take(self.len)
     }
 
+    /// Inserts only if existing storage can hold the value, without allocating.
+    pub fn try_insert_reserved(&mut self, value: T) -> Result<usize, T> {
+        if self.len == self.slots.capacity() {
+            return Err(value);
+        }
+        Ok(self.insert(value))
+    }
+
     /// Inserts without panicking on allocation failure, returning the input on failure.
     pub fn try_insert(&mut self, value: T) -> Result<usize, T> {
         if self.free == usize::MAX
@@ -227,6 +235,19 @@ impl<T> GenerationalSlab<T> {
         Ok(GenerationKey { index, generation })
     }
 
+    /// Inserts without allocating or wrapping the generation counter.
+    pub fn try_insert_reserved(&mut self, value: T) -> Result<GenerationKey, T> {
+        let generation = self.next_generation;
+        let Some(next) = generation.checked_add(1) else {
+            return Err(value);
+        };
+        let index = self.slots
+            .try_insert_reserved((generation, value))
+            .map_err(|(_, value)| value)?;
+        self.next_generation = next;
+        Ok(GenerationKey { index, generation })
+    }
+
     /// Removes all values without resetting the generation counter.
     pub fn clear(&mut self) {
         self.slots.clear();
@@ -302,7 +323,7 @@ impl<T> GenerationalPool<T> {
         if self.len() == self.capacity {
             return Err(value);
         }
-        self.slab.try_insert(value)
+        self.slab.try_insert_reserved(value)
     }
 
     /// Removes all values while retaining the pool's reserved capacity.
@@ -339,6 +360,21 @@ impl<T> GenerationalPool<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reserved_insert_never_grows_or_consumes_generation_on_failure() {
+        let mut slab = GenerationalSlab::new();
+        assert_eq!(slab.try_insert_reserved(10), Err(10));
+        slab.try_reserve(1).unwrap();
+        let capacity = slab.capacity();
+        for generation in 0..capacity {
+            let key = slab.try_insert_reserved(generation).unwrap();
+            assert_eq!(key.generation(), generation as u64);
+        }
+        assert_eq!(slab.try_insert_reserved(99), Err(99));
+        assert_eq!(slab.capacity(), capacity);
+        assert_eq!(slab.next_generation, capacity as u64);
+    }
 
     #[test]
     fn sparse_iteration_stops_after_all_live_entries() {
