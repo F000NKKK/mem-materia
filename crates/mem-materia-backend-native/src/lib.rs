@@ -277,15 +277,18 @@ mod sharded_tests {
                 for hinted in [false, true] {
                     let pool = ShardedGenerationalPool::try_new(workers * 8, shards).unwrap();
                     let barrier = std::sync::Barrier::new(workers + 1);
-                    let (elapsed, retries) = std::thread::scope(|scope| {
+                    let (elapsed, retries, mut samples) = std::thread::scope(|scope| {
                         let mut handles = alloc::vec::Vec::with_capacity(workers);
                         for worker in 0..workers {
                             let pool = &pool;
                             let barrier = &barrier;
                             handles.push(scope.spawn(move || {
                                 let mut retries = 0u64;
+                                let mut samples = alloc::vec::Vec::with_capacity(1000);
                                 barrier.wait();
                                 for step in 0..100_000 {
+                                    let sampled = (step + worker * 17) % 100 == 0;
+                                    let started = sampled.then(std::time::Instant::now);
                                     let mut value = step;
                                     let key = loop {
                                         let result = if hinted {
@@ -303,16 +306,31 @@ mod sharded_tests {
                                         }
                                     };
                                     assert_eq!(pool.remove(key), Some(step));
+                                    if let Some(started) = started {
+                                        samples.push(started.elapsed().as_nanos());
+                                    }
                                 }
-                                retries
+                                (retries, samples)
                             }));
                         }
                         let start = std::time::Instant::now();
                         barrier.wait();
-                        let retries: u64 = handles.into_iter().map(|handle| handle.join().unwrap()).sum();
-                        (start.elapsed(), retries)
+                        let mut results = alloc::vec::Vec::with_capacity(workers);
+                        for handle in handles {
+                            results.push(handle.join().unwrap());
+                        }
+                        let elapsed = start.elapsed();
+                        let mut retries = 0u64;
+                        let mut samples = alloc::vec::Vec::with_capacity(workers * 1000);
+                        for (count, mut local) in results {
+                            retries += count;
+                            samples.append(&mut local);
+                        }
+                        (elapsed, retries, samples)
                     });
-                    std::println!("workers={workers} shards={shards} hinted={hinted} pairs/s={:.0} retries/pair={:.4}", (workers * 100_000) as f64 / elapsed.as_secs_f64(), retries as f64 / (workers * 100_000) as f64);
+                    samples.sort_unstable();
+                    let percentile = |p: usize| samples[(samples.len() * p).div_ceil(100) - 1];
+                    std::println!("workers={workers} shards={shards} hinted={hinted} pairs/s={:.0} retries/pair={:.4} p50={}ns p95={}ns p99={}ns", (workers * 100_000) as f64 / elapsed.as_secs_f64(), retries as f64 / (workers * 100_000) as f64, percentile(50), percentile(95), percentile(99));
                 }
             }
         }
