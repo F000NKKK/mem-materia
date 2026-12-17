@@ -277,11 +277,13 @@ mod sharded_tests {
                 for hinted in [false, true] {
                     let pool = ShardedGenerationalPool::try_new(workers * 8, shards).unwrap();
                     let barrier = std::sync::Barrier::new(workers + 1);
-                    let elapsed = std::thread::scope(|scope| {
+                    let (elapsed, retries) = std::thread::scope(|scope| {
+                        let mut handles = alloc::vec::Vec::with_capacity(workers);
                         for worker in 0..workers {
                             let pool = &pool;
                             let barrier = &barrier;
-                            scope.spawn(move || {
+                            handles.push(scope.spawn(move || {
+                                let mut retries = 0u64;
                                 barrier.wait();
                                 for step in 0..100_000 {
                                     let mut value = step;
@@ -295,19 +297,22 @@ mod sharded_tests {
                                             Ok(key) => break key,
                                             Err(returned) => {
                                                 value = returned;
+                                                retries += 1;
                                                 core::hint::spin_loop();
                                             }
                                         }
                                     };
                                     assert_eq!(pool.remove(key), Some(step));
                                 }
-                            });
+                                retries
+                            }));
                         }
                         let start = std::time::Instant::now();
                         barrier.wait();
-                        start
-                    }).elapsed();
-                    std::println!("workers={workers} shards={shards} hinted={hinted} pairs/s={:.0}", (workers * 100_000) as f64 / elapsed.as_secs_f64());
+                        let retries: u64 = handles.into_iter().map(|handle| handle.join().unwrap()).sum();
+                        (start.elapsed(), retries)
+                    });
+                    std::println!("workers={workers} shards={shards} hinted={hinted} pairs/s={:.0} retries/pair={:.4}", (workers * 100_000) as f64 / elapsed.as_secs_f64(), retries as f64 / (workers * 100_000) as f64);
                 }
             }
         }
