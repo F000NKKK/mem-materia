@@ -4,7 +4,7 @@
 //! executable. Native providers must obtain trustworthy CPU/OS capabilities
 //! before invoking instruction-specific kernels.
 
-pub use cap_potentia::CapabilityProvider;
+pub use cap_potentia::{CapabilityProvider, DescribedSet};
 
 cap_potentia::capabilities! {
     /// CPU instruction capabilities usable by a native provider.
@@ -116,6 +116,17 @@ mod tests {
                 assert!(!available.difference(*flag).contains(*flag));
             }
         }
+    }
+
+    #[test]
+    fn metadata_covers_every_declared_flag() {
+        let mut combined = Capability::empty();
+        for flag in Capability::FLAGS {
+            assert_eq!(flag.value.count(), 1);
+            assert!(!combined.intersects(flag.value));
+            combined |= flag.value;
+        }
+        assert_eq!(combined, Capability::ALL);
     }
 
     #[test]

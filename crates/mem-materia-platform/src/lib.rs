@@ -4,7 +4,7 @@
 #![warn(missing_docs)]
 
 pub mod hardware;
-pub use hardware::{Capability, CapabilityProvider};
+pub use hardware::{Capability, CapabilityProvider, DescribedSet};
 
 use core::alloc::Layout;
 
