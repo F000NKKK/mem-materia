@@ -34,6 +34,13 @@ The next release adds portable typed storage: `Slab` for reusable indices,
 access a later occupant of that slot. These are separate from the native
 `SlabPool` for aligned byte buffers.
 
+For the new pools, the facade keeps portable types at the crate root.
+With `native`, `mem_materia::native::AtomicGenerationalPool` stores
+`NonZeroU32` payloads on targets with 64-bit atomics. With `aligned-pool`,
+`mem_materia::native::ShardedGenerationalPool<T>` offers typed storage
+with independent shard locks. Its nonblocking operations may fail under
+contention without consuming the caller's value or key.
+
 ## 📦 Installation
 
 Version 0.4.0 requires Rust 1.100.0 or newer (edition 2024).
