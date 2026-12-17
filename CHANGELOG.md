@@ -5,7 +5,7 @@ packages share a release version.
 
 ## [Unreleased]
 
-## [0.5.0] - Unreleased
+## [0.5.0] - 2026-12-17
 
 ### Added
 
