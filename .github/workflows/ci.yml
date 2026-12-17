@@ -71,7 +71,7 @@ jobs:
       - name: Atomic typed leases and concurrent slot reuse
         env:
           MIRIFLAGS: -Zmiri-many-seeds=0..8
-        run: cargo miri test --locked -p mem-materia-backend-native --lib atomic_typed::
+        run: "cargo miri test --locked -p mem-materia-backend-native --lib atomic_typed::"
       - name: Typed pool ownership through the public facade
         run: cargo miri test --locked -p mem-materia --no-default-features --features sharded-pool --test typed_slots
 
