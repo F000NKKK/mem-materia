@@ -84,10 +84,14 @@ impl<T> Slab<T> {
 
     /// Iterates over occupied slots in index order.
     pub fn iter(&self) -> impl Iterator<Item = (usize, &T)> {
-        self.slots.iter().enumerate().filter_map(|(index, slot)| match slot {
-            Slot::Occupied(value) => Some((index, value)),
-            Slot::Free(_) => None,
-        })
+        self.slots
+            .iter()
+            .enumerate()
+            .filter_map(|(index, slot)| match slot {
+                Slot::Occupied(value) => Some((index, value)),
+                Slot::Free(_) => None,
+            })
+            .take(self.len)
     }
 
     /// Inserts without panicking on allocation failure, returning the input on failure.
@@ -325,6 +329,20 @@ impl<T> GenerationalPool<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sparse_iteration_stops_after_all_live_entries() {
+        let mut slab = Slab::new();
+        for value in 0..1024 {
+            slab.insert(value);
+        }
+        for index in 1..1024 {
+            slab.remove(index);
+        }
+        assert!(slab.iter().eq([(0, &0)]));
+        slab.remove(0);
+        assert_eq!(slab.iter().next(), None);
+    }
 
     #[test]
     fn compact_free_list_reuses_multiple_slots_in_lifo_order() {
