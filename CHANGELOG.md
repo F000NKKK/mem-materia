@@ -15,8 +15,10 @@ packages share a release version.
   a slab in index order without allocating or collecting its keys. Bounded
   and sharded typed pools support the same ownership transfer; the sharded
   iterator visits live slots in shard order without acquiring locks.
-- Always scan the atomic pool's occupancy bitmap on fallback, even if a
-  summary bit changed between the optimistic and fallback passes.
+- Add blocking scoped mutable access to sharded typed values through
+  `with_mut`; retain shared and exclusive callback borrows without exposing
+  references beyond the shard lock. Callbacks must not re-enter blocking
+  pool operations.
 
 ## [0.4.0] - 2026-12-17
 
