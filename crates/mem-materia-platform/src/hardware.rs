@@ -41,6 +41,7 @@ pub struct Candidate<T> {
 
 impl<T> Candidate<T> {
     /// Describes an implementation without invoking it.
+    #[inline]
     pub const fn new(required: Capability, implementation: T) -> Self {
         Self {
             required,
@@ -54,6 +55,7 @@ impl<T> Candidate<T> {
 /// Returns the explicit fallback when no candidate matches. The ordering is
 /// policy, not hardware detection: the widest vector need not be fastest.
 /// This function allocates nothing and does not execute the implementation.
+#[inline]
 pub fn select<T: Copy>(available: Capability, candidates: &[Candidate<T>], fallback: T) -> T {
     candidates
         .iter()
@@ -113,6 +115,22 @@ mod tests {
                 assert_eq!(available.contains(*flag), mask & (1 << index) != 0);
                 assert!(!available.difference(*flag).contains(*flag));
             }
+        }
+    }
+
+    #[test]
+    fn declared_mask_rejects_reserved_bits() {
+        assert_eq!(Capability::ALL.count(), 10);
+        assert_eq!(
+            Capability::from_bits(Capability::ALL.bits()),
+            Some(Capability::ALL)
+        );
+        for bit in 0..32 {
+            let raw = 1_u32 << bit;
+            assert_eq!(
+                Capability::from_bits(raw).is_some(),
+                Capability::ALL.bits() & raw != 0
+            );
         }
     }
 
