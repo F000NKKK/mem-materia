@@ -1,5 +1,54 @@
 use crate::{RangeError, Segment};
-use alloc::collections::VecDeque;
+use alloc::collections::{TryReserveError, VecDeque};
+use core::fmt;
+
+/// A failed insertion into a bounded byte chain, retaining the segment.
+#[derive(Debug)]
+pub enum ChainPushError<B> {
+    /// Adding the segment would exceed the visible byte limit.
+    ByteLimit(Segment<B>),
+    /// Adding a nonempty segment would exceed the segment count limit.
+    SegmentLimit(Segment<B>),
+    /// The descriptor deque could not reserve space for another segment.
+    DescriptorReservation {
+        /// The unchanged segment that was not inserted.
+        segment: Segment<B>,
+        /// The original allocator or capacity reservation error.
+        source: TryReserveError,
+    },
+}
+
+impl<B> ChainPushError<B> {
+    /// Recovers the unchanged segment without copying or sharing its owner.
+    pub fn into_segment(self) -> Segment<B> {
+        match self {
+            Self::ByteLimit(segment)
+            | Self::SegmentLimit(segment)
+            | Self::DescriptorReservation { segment, .. } => segment,
+        }
+    }
+}
+
+impl<B> fmt::Display for ChainPushError<B> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ByteLimit(_) => f.write_str("chain byte limit exceeded"),
+            Self::SegmentLimit(_) => f.write_str("chain segment limit exceeded"),
+            Self::DescriptorReservation { source, .. } => {
+                write!(f, "chain descriptor reservation failed: {source}")
+            }
+        }
+    }
+}
+
+impl<B: fmt::Debug> core::error::Error for ChainPushError<B> {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::DescriptorReservation { source, .. } => Some(source),
+            _ => None,
+        }
+    }
+}
 
 /// Bounded logical byte sequence with an inline first segment.
 ///
@@ -43,23 +92,46 @@ impl<B: AsRef<[u8]>> BufferChain<B> {
 
     /// Adds a segment, returning ownership unchanged on limit failure.
     /// Empty segments are released immediately.
+    ///
+    /// For typed limit errors and fallible descriptor allocation, use
+    /// [`Self::try_push`].
     #[inline]
     pub fn push(&mut self, segment: Segment<B>) -> Result<(), Segment<B>> {
+        self.push_impl(segment, false)
+            .map_err(ChainPushError::into_segment)
+    }
+
+    /// Adds a segment with typed limit and descriptor reservation errors.
+    ///
+    /// On error the chain and the returned segment remain unchanged. The
+    /// byte limit is checked before the segment limit. Empty segments are
+    /// released immediately, and the first nonempty segment needs no
+    /// descriptor allocation.
+    #[inline]
+    pub fn try_push(&mut self, segment: Segment<B>) -> Result<(), ChainPushError<B>> {
+        self.push_impl(segment, true)
+    }
+
+    #[inline]
+    fn push_impl(&mut self, segment: Segment<B>, fallible: bool) -> Result<(), ChainPushError<B>> {
         let len = segment.len();
         if len == 0 {
             return Ok(());
         }
         if len > self.max_bytes - self.len {
-            return Err(segment);
+            return Err(ChainPushError::ByteLimit(segment));
         }
         if self.head.is_none() {
             if self.max_segments == 0 {
-                return Err(segment);
+                return Err(ChainPushError::SegmentLimit(segment));
             }
             self.head = Some(segment);
         } else {
             if self.tail.len() >= self.max_segments - 1 {
-                return Err(segment);
+                return Err(ChainPushError::SegmentLimit(segment));
+            }
+            if fallible && let Err(source) = self.tail.try_reserve(1) {
+                return Err(ChainPushError::DescriptorReservation { segment, source });
             }
             self.tail.push_back(segment);
         }

@@ -7,6 +7,8 @@ packages share a release version.
 
 ### Added
 
+- Add `BufferChain::try_push` with typed byte-limit, segment-limit and
+  descriptor reservation errors that preserve the input segment and source.
 - Define a portable `PoolError` in `mem-materia-core`, including distinct
   errors for empty slots and zero-capacity pools.
 - Expose `SlabPool::validate_nonempty` to distinguish invalid consumer

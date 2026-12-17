@@ -37,6 +37,9 @@ an interior suffix in place. Unlike `take_prefix`, it does not create a
 second owner or a descriptor collection. Existing shared owners stay shared;
 exclusive owners stay exclusive. Invalid counts leave the chain unchanged.
 Borrowed chunk traversal preserves logical order and never consumes owners.
+`BufferChain::try_push` reports byte and segment limits separately and uses
+fallible descriptor reservation, preserving the original segment and chain
+on error. The compatibility `push` retains its existing allocation policy.
 
 ## Integration roadmap
 

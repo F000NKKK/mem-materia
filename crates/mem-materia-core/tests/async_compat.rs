@@ -108,3 +108,71 @@ fn cursor_keeps_logical_order_after_removing_and_refilling_front_segments() {
     assert_eq!(cursor.read_u8(), Some(b'v'));
     assert!(cursor.chunk().is_empty());
 }
+
+#[test]
+fn typed_chain_limit_errors_return_original_owner_and_leave_chain_unchanged() {
+    use mem_materia_core::{BufferChain, ChainPushError, Segment};
+
+    let mut chain = BufferChain::new(4, 1);
+    chain.try_push(Segment::new(vec![1, 2])).unwrap();
+    let owner = vec![3, 4, 5];
+    let pointer = owner.as_ptr();
+    let error = chain.try_push(Segment::new(owner)).unwrap_err();
+    assert!(matches!(error, ChainPushError::ByteLimit(_)));
+    let segment = error.into_segment();
+    assert_eq!(segment.as_ref().as_ptr(), pointer);
+    assert_eq!(chain.len(), 2);
+    assert_eq!(chain.segment_count(), 1);
+    assert_eq!(chain.chunks().next(), Some([1, 2].as_slice()));
+
+    let owner = vec![3, 4];
+    let pointer = owner.as_ptr();
+    let error = chain.try_push(Segment::new(owner)).unwrap_err();
+    assert!(matches!(error, ChainPushError::SegmentLimit(_)));
+    let segment = error.into_segment();
+    assert_eq!(segment.as_ref().as_ptr(), pointer);
+    assert_eq!(chain.pop().unwrap().as_ref(), &[1, 2]);
+    chain.try_push(segment).unwrap();
+    let segment = chain.pop().unwrap();
+    assert_eq!(segment.as_ref().as_ptr(), pointer);
+}
+
+#[test]
+fn typed_chain_insertion_preserves_empty_and_multisegment_semantics() {
+    use mem_materia_core::{BufferChain, ChainPushError, Segment};
+
+    let mut disabled = BufferChain::new(8, 0);
+    disabled.try_push(Segment::new(vec![])).unwrap();
+    assert!(matches!(
+        disabled.try_push(Segment::new(vec![1])),
+        Err(ChainPushError::SegmentLimit(_))
+    ));
+    assert!(disabled.is_empty());
+
+    let mut chain = BufferChain::new(3, 2);
+    chain.try_push(Segment::new(vec![1])).unwrap();
+    chain.try_push(Segment::new(vec![2, 3])).unwrap();
+    assert_eq!(chain.len(), 3);
+    assert_eq!(chain.segment_count(), 2);
+    let mut chunks = chain.chunks();
+    assert_eq!(chunks.next(), Some([1].as_slice()));
+    assert_eq!(chunks.next(), Some([2, 3].as_slice()));
+    assert_eq!(chunks.next(), None);
+}
+
+#[test]
+fn descriptor_reservation_error_preserves_source_and_segment() {
+    use mem_materia_core::{ChainPushError, Segment};
+    use std::error::Error;
+
+    let source = Vec::<u8>::new().try_reserve(usize::MAX).unwrap_err();
+    let owner = vec![9];
+    let pointer = owner.as_ptr();
+    let error = ChainPushError::DescriptorReservation {
+        segment: Segment::new(owner),
+        source,
+    };
+    assert!(error.source().is_some());
+    let segment = error.into_segment();
+    assert_eq!(segment.as_ref().as_ptr(), pointer);
+}

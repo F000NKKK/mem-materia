@@ -31,6 +31,8 @@ networking protocols and async runtimes.
 The portable core uses `no_std + alloc`. Contiguous buffers move their owner
 without copying bytes. Segment chains keep one segment inline; a partial
 boundary split promotes only the affected segment to shared ownership.
+`BufferChain::try_push` reports typed limit and descriptor reservation errors
+without losing the rejected segment.
 
 | Crate | Responsibility |
 | --- | --- |

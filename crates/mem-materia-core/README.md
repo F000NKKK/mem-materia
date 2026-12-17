@@ -24,6 +24,8 @@ Dependency-free memory primitives for Rust using `no_std + alloc`. This crate is
 
 - `Buffer` and `SharedBuffer`: owned byte ranges and shared immutable storage.
 - `Segment` and `BufferChain`: bounded segmented byte sequences with one inline segment.
+  `BufferChain::try_push` distinguishes byte, segment and descriptor reservation
+  failures and returns the original segment.
 - `Cursor`: traversal of segmented data.
 - `take_prefix` transfers complete segment owners and shares only the affected boundary segment; `discard_prefix` consumes bytes without creating a second owner.
 - Borrowed chunk traversal is exact-size and double-ended.
